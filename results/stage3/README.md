@@ -346,6 +346,33 @@ the real episodes get zero output, a synthetic ratio of 0.65-0.85 gives about 4.
 (server fuel has been 1.06-1.17x local). The real-episode zero-output numbers will also come back in the per-episode
 table, which is useful for the last submission. Hashes: see the AGENTS.md handoff (Dec 6 early morning).
 
+## Dec 6 (afternoon): heading build on the server (negative), last-upload candidate
+
+**Server: `h45t1b` ("imu-heading-v045-turn1") 7.69 m / 636 fuel**, not on the frontier (`cpp_minimal`, zero output,
+is 5.89 m / 113). The 13 real episodes got zero output as designed (mean 2.82 m, which is also their zero-output
+error). The 24 synthetic episodes averaged 10.34 m against an implied zero-output mean of 7.55 m: ratio 1.37 on the
+private flights against 0.74 on our held-out flights. The private autopilot/flights do not follow the face-the-waypoint,
+fly-forward pattern our generator produces (or are much faster), so the idea is dropped. Per-episode numbers: `server.json`.
+
+Known zero-output errors of the 13 real episodes vs `k3e9_sc5g3`: the EKF is better on 10, worse on 3 (the long
+2332/2400/1314-frame ones: 3.14 vs 1.72, 2.76 vs 2.62, 2.57 vs 1.90 m). Not used for tuning.
+
+Host screen on `k3e9_sc5g3` (`BASE=work/k3e9sc_base.txt bash scripts/scale_screen.sh`, sums of set means, base 9.42 / 26.16):
+- Noise floor: `P_SCALE_WALK=0.0501` 9.30 / 26.18, `P_SCALE_SIG0=0.501` 9.17 / 26.01.
+- Scale/prior options, all within noise or trading rooms for big scenes: gate 0.25 9.35/26.38, gate 0.35 9.78/26.14,
+  sigma0 0.7 9.35/27.45, walk 0.08 9.10/26.95, walk 0.03 9.15/27.05, depth prior 3.5 m 10.53/25.80, velocity prior 2
+  9.61/28.51, 4 11.13/25.53, tau 2 s 9.44/26.35, clamp 1.5 identical.
+- Fuel trims cost accuracy beyond noise: lazy covariance alone 10.59/27.99; lazy + `P_VP_LATE=2 P_BUDGET=120`
+  10.16/29.08; same with budget 160 10.19/27.46; `P_VP_LATE=2 P_BUDGET=140` 11.02/27.96; lazy + budget 90 + 6 features 13.21/28.04.
+
+Sandbox (s3 / s3t / agc, local peak): `k3e9_sc5g3` 1.63 / 1.60 / 0.40 m, 181k; **`sc_w120`** (= `k3e9_sc5g3` +
+`P_COV_LAZY=1 P_COV_EVERY=8 P_COV_PHASE=3 P_VP_LATE=2 P_BUDGET=120`, sha256 `4207698e60a9dda0...`) 1.87 / 1.20 / 0.44 m,
+147k; `sc_w150` 5.17 (one flight diverged) / 1.40 / 0.49 m, 166k.
+
+Last-upload arithmetic: the current score (0.159%) is matched at about 164k (server estimate for `sc_w120`, 1.12x
+local as for `k3e9_sc5g3`) by a mean ATE of about 4.06 m. The host screens suggest +8-11% error, i.e. 3.9-4.05 m: a
+coin flip with a small upside (about 0.177% at 3.9 m). A miss costs nothing (score = best single submission).
+
 ## Next steps (Dec 6 morning: 2 submissions left)
 
 1. Submit `work/heading/h45t1b.wasm` (636 fuel local, about 680-750 on the server; `h45t1s` is the same model at 691). It replaces our score only if it

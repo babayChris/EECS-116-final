@@ -396,3 +396,13 @@ The prior discussion used a targeted literature scan, not a systematic review. T
 - [Robust and Efficient Visual-Inertial Initialization (2025)](https://arxiv.org/abs/2410.19473): a lead for gravity, velocity, scale, and bias initialization.
 - [Dual-Agent Adaptive and Cost-Aware VIO](https://arxiv.org/abs/2511.21083): scheduling motivation, but reducing visual-call frequency is different from minimizing VIOBench's peak-frame fuel.
 - [LBDU-VIO (2026 preprint)](https://arxiv.org/abs/2609.39125): exploratory bias-dynamics lead; the earlier discussion inspected only its abstract, so detailed methodological claims are not established.
+
+## Update, December 6, 2026 (afternoon): heading build negative, 1 submission left
+
+- `h45t1b` scored 7.69 m / 636 fuel on the server: worse than zero output (`cpp_minimal` 5.89 m / 113), off the
+  frontier. On the 24 synthetic episodes it was 1.37x zero output (0.74x on our own held-out flights): our flight
+  generator does not represent the private flights for this purpose. The idea is dropped. `k3e9_sc5g3` (3.65 m / 202k,
+  0.159%) remains the score.
+- Last-upload candidate: `work/ekf/sc_w120.wasm` (k3e9_sc5g3 + lazy covariance + budget 120; 147k local, about 164k
+  server expected; break-even about 4.06 m; host screens suggest 3.9-4.05 m). Details: `results/stage3/README.md`,
+  section "Dec 6 (afternoon)". Accuracy options on the scale state are all within noise of the current build.

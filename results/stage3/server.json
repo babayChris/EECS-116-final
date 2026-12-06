@@ -318,6 +318,209 @@
      "sim3": 0.375
     }
    ]
+  },
+  {
+   "label": "imu-heading-v045-turn1 (h45t1b)",
+   "build": "bash scripts/build_heading_variant.sh h45t1b P_V0=0.45 P_TURN=1.0 (branch victor/stage3-fresh)",
+   "sha256": "eb3b6165e86b9c82ee574b070a1c9e95336d92b546d2fc443ea1e596bec4441 (truncated on the page)",
+   "ate_mean": 7.69,
+   "sim3_ate_mean": 3.38,
+   "rpe_rad": 0.0197,
+   "ate_median": 7.08,
+   "velocity_rmse": 1.17,
+   "fuel_max": 636,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-06 12:29",
+   "synthetic_mean_first24": 10.34,
+   "real_mean_last13_zero_output": 2.817,
+   "note": "Real episodes were detected as non-synthetic and got zero output, so their ATE is the zero-output error. The synthetic zero-output mean implied by cpp_minimal (5.89 m over 37) is 7.55 m: the heading model is 1.37x zero output on the private synthetic flights (0.74x on our held-out flights). Not on the frontier.",
+   "per_episode": [
+    {
+     "id": "30755ac25f17",
+     "ate": 11.4,
+     "sim3": 1.31
+    },
+    {
+     "id": "500bc1fdb426",
+     "ate": 4.24,
+     "sim3": 2.98
+    },
+    {
+     "id": "92c12d5a6a04",
+     "ate": 8.5,
+     "sim3": 2.76
+    },
+    {
+     "id": "9d8c612ee5ad",
+     "ate": 7.08,
+     "sim3": 2.18
+    },
+    {
+     "id": "d6337f1033b1",
+     "ate": 10.2,
+     "sim3": 2.14
+    },
+    {
+     "id": "9affc13d7522",
+     "ate": 6.67,
+     "sim3": 2.9
+    },
+    {
+     "id": "bffcea9dd795",
+     "ate": 4.07,
+     "sim3": 3.1
+    },
+    {
+     "id": "3cc7fd3d0bae",
+     "ate": 5.97,
+     "sim3": 3.42
+    },
+    {
+     "id": "f794e77752be",
+     "ate": 11.4,
+     "sim3": 2.1
+    },
+    {
+     "id": "7519dd967783",
+     "ate": 9.0,
+     "sim3": 2.33
+    },
+    {
+     "id": "e5cc48d7b6d8",
+     "ate": 9.62,
+     "sim3": 1.74
+    },
+    {
+     "id": "293ef2a9a0d0",
+     "ate": 6.11,
+     "sim3": 3.49
+    },
+    {
+     "id": "5672eb24b81b",
+     "ate": 9.01,
+     "sim3": 4.84
+    },
+    {
+     "id": "f141220807fd",
+     "ate": 12.1,
+     "sim3": 4.43
+    },
+    {
+     "id": "72bef50e78e6",
+     "ate": 10.9,
+     "sim3": 5.59
+    },
+    {
+     "id": "c31ed49113cd",
+     "ate": 22.3,
+     "sim3": 7.5
+    },
+    {
+     "id": "34c68d36d10c",
+     "ate": 11.8,
+     "sim3": 4.31
+    },
+    {
+     "id": "6fd93fa326fd",
+     "ate": 12.6,
+     "sim3": 10.4
+    },
+    {
+     "id": "dc4e9bfa15c8",
+     "ate": 13.1,
+     "sim3": 3.37
+    },
+    {
+     "id": "616b85ed75c0",
+     "ate": 13.0,
+     "sim3": 4.72
+    },
+    {
+     "id": "4fb55ea93a6f",
+     "ate": 7.4,
+     "sim3": 6.01
+    },
+    {
+     "id": "9f250c4f6691",
+     "ate": 10.5,
+     "sim3": 3.5
+    },
+    {
+     "id": "1411ebe11cf3",
+     "ate": 17.3,
+     "sim3": 8.29
+    },
+    {
+     "id": "ea5ede02321a",
+     "ate": 13.8,
+     "sim3": 6.06
+    },
+    {
+     "id": "c1ed16575eb1",
+     "ate": 2.62,
+     "sim3": 1.89
+    },
+    {
+     "id": "643e06e55697",
+     "ate": 3.7,
+     "sim3": 2.99
+    },
+    {
+     "id": "63a6a3a88438",
+     "ate": 3.6,
+     "sim3": 2.29
+    },
+    {
+     "id": "d8185ac0c0f5",
+     "ate": 2.53,
+     "sim3": 1.41
+    },
+    {
+     "id": "972dd79cdbde",
+     "ate": 1.72,
+     "sim3": 1.7
+    },
+    {
+     "id": "76459b2ce17c",
+     "ate": 1.86,
+     "sim3": 1.62
+    },
+    {
+     "id": "f5eff481b5ba",
+     "ate": 5.25,
+     "sim3": 2.29
+    },
+    {
+     "id": "63e61fd00b55",
+     "ate": 1.29,
+     "sim3": 1.19
+    },
+    {
+     "id": "a67f06c49ce5",
+     "ate": 1.9,
+     "sim3": 1.51
+    },
+    {
+     "id": "f3a210454d22",
+     "ate": 4.48,
+     "sim3": 4.1
+    },
+    {
+     "id": "2f96c3fdabb9",
+     "ate": 2.7,
+     "sim3": 1.1
+    },
+    {
+     "id": "e58c71f3b54d",
+     "ate": 1.63,
+     "sim3": 1.32
+    },
+    {
+     "id": "5d60522bd2c4",
+     "ate": 3.34,
+     "sim3": 2.17
+    }
+   ]
   }
  ],
  "frontier_others": [
@@ -364,5 +567,5 @@
    "fuel_max": 230100
   }
  },
- "remaining_submissions": "2 left (1 used on 2026-12-06); stage 3 closes 2026-12-06 23:59 (America/Los_Angeles)"
+ "remaining_submissions": "1 left (Dec 6, closes 23:59 PT)"
 }
