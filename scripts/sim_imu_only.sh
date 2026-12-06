@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$1; duration=$2; shift 2
 patch="$PWD/scripts/stage3_autopilot.patch"
-git -C viobench apply "$patch"
-trap 'git -C viobench apply -R "$patch"' EXIT
+[ -z "${NOPATCH:-}" ] && git -C viobench apply "$patch"
+[ -z "${NOPATCH:-}" ] && trap 'git -C viobench apply -R "$patch"' EXIT
 source .venv-vio/bin/activate
 export CPATH="${CPATH:+$CPATH:}/usr/include/minizip"
 [ -f /usr/lib/libcblas.so.3 ] && export LD_PRELOAD=/usr/lib/libcblas.so.3

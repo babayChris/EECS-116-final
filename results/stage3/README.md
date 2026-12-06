@@ -316,6 +316,20 @@ Findings (host, `scripts/imu_heading.py`):
 - Negative for the 200k EKF: `P_VP_FWD` (velocity prior mean along the horizontal forward axis, new option, default
   off) helps the scaled sets (big-sum 26.2 -> 22.7-25.1) but hurts s3 (1.63 -> 1.80-2.34) and public.
 
+**Fast IMU-only flights** (`scripts/sim_imu_only.sh <out> <seconds> "<scene>|<seed>" ...`): the same simulator,
+agile autopilot patch, crop and FoV draw as `make_stage3_episodes.sh`, but rendered at 16 x 12 with a huge frame
+stride and black stored frames, so 4 x 65 s flights take seconds instead of hours. Only for IMU-only work. Held-out
+check on 40 such 60 s flights in 10 scenes never used for tuning (`work/data/imu60a`): `h45t1` 1.775 m vs zero output
+2.399 m (ratio 0.74); without the turn slowdown 2.26 m; V0 0.35 / 0.6: 1.80 / 1.89 m; turn variants 1.76-1.87 m (flat,
+not tuned further). A leaky vertical-velocity integrator hurts (ratio 0.86-1.5).
+Test set, untouched until the settings were fixed (`work/data/imu60b`, 116 flights, 29 more scenes): `h45t1` 1.927 m
+vs zero output 2.594 m (ratio 0.74; per flight: median 0.74, p90 1.05, worst 1.5, 18 of 116 worse than zero).
+Robustness to the autopilot (the private settings are unknown): 40 flights with the **default** autopilot
+(`NOPATCH=1`, mean speed 0.28 m/s vs 0.55 for our agile patch): `h45t1` 1.894 vs zero 2.399 (ratio 0.79; V0 0.35
+would give 0.61); x2.5-scaled fast flights (1.24 m/s): 0.65. V0 = 0.45 beats zero output across that range.
+
+`h45t1s` = `h45t1` with a SIMD IMU sum: identical outputs, **691 fuel/frame** (sha256 `25760972ea4c022a...`).
+
 Expected server result for `h45t1` (estimate, not measured): if zero output is about 6.0 m on the 37 episodes and
 the real episodes get zero output, a synthetic ratio of 0.65-0.85 gives about 4.7-5.3 m at about 850 fuel
 (server fuel has been 1.06-1.17x local). The real-episode zero-output numbers will also come back in the per-episode

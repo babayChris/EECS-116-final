@@ -57,6 +57,7 @@ def run(spec):
     yaw_rate = 0.0
     LEAK = float(os.environ.get("LEAK", "0")); VMAX = float(os.environ.get("VMAX", "2.0")); GT = float(os.environ.get("GUP_TAU", "0"))
     s_obs = V0; up_ema = None; a_f = 0.0
+    VZT = float(os.environ.get("VZ", "0")); ZT = float(os.environ.get("ZLEAK", "0")); vz = 0.0; z_up = 0.0; nsum = 0
     KP = float(os.environ.get("MAHONY", "0")); KI = float(os.environ.get("MKI", "0")); bhat = np.zeros(3)
     for i in range(n):
         t = ft[i]
@@ -70,7 +71,10 @@ def run(spec):
                     wc = wc - KP * e; bhat += KI * e * dt
                 R = R @ expm(wc * dt)
             fw = (Rgt_w[np.searchsorted(ft, imu[j, 0]).clip(0, n - 1)] if "rot" in orc else R) @ imu[j, 1:4]
-            up_sum += fw
+            up_sum += fw; nsum += 1
+            if VZT > 0 and dt > 0 and nsum > 200:
+                un_ = up_sum / np.linalg.norm(up_sum); gmag = np.linalg.norm(up_sum) / nsum
+                vz += (fw @ un_ - gmag) * dt - vz * dt / VZT
             if dt > 0 and GT > 0:
                 up_ema = fw.copy() if up_ema is None else up_ema + (fw - up_ema) * min(1.0, dt / GT)
             if dt > 0 and LEAK > 0 and i > 0:
@@ -103,7 +107,10 @@ def run(spec):
         v = vh if "dir" in orc and "speed" in orc else s * (vh / (sp_true + 1e-9) if "dir" in orc else fh)
         if i > 0:
             p = p + v * (t - ft[i - 1])
-        est[i, 0:3] = Rci @ p
+            if VZT > 0:
+                z_up += vz * (t - ft[i - 1]) - (z_up * (t - ft[i - 1]) / ZT if ZT > 0 else 0)
+        p_out = p + (z_up * u if VZT > 0 else 0)
+        est[i, 0:3] = Rci @ (p_out if i > 0 else p)
     m = evaluate_trajectory(gt, est, ft)
     z = np.zeros((n, 13)); z[:, 6] = 1
     m0 = evaluate_trajectory(gt, z, ft)
