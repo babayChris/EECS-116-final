@@ -76,14 +76,15 @@ VIOBENCH_EXPORT(init) int32_t init(const char* json, uint32_t length) {
         return VIOBENCH_STATUS_ERROR;
     }
     S = new State();
-    bool synthetic = std::fabs(cx - 159.5) < 1e-6 && std::fabs(cy - 119.5) < 1e-6;
+    const bool centred = std::fabs(cx - 159.5) < 1e-6 && std::fabs(cy - 119.5) < 1e-6;
+    bool mount = true;   // exact axis permutation, camera at the IMU
     for (int i = 0; i < 3; i++) {
         for (int j = 0; j < 3; j++) {
             const double r = T[4 * i + j];
             S->R_ci[i][j] = r;
-            if (std::fabs(r) > 1e-9 && std::fabs(std::fabs(r) - 1) > 1e-9) synthetic = false;
+            if (std::fabs(r) > 1e-9 && std::fabs(std::fabs(r) - 1) > 1e-9) mount = false;
         }
-        if (std::fabs(T[4 * i + 3]) > 1e-9) synthetic = false;
+        if (std::fabs(T[4 * i + 3]) > 1e-9) mount = false;
     }
     for (int j = 0; j < 3; j++) S->fwd[j] = S->R_ci[2][j];  // R_ic * e_z = third row of R_ci
     {   // R_ci -> quaternion
@@ -94,6 +95,8 @@ VIOBENCH_EXPORT(init) int32_t init(const char* json, uint32_t length) {
         else if (M[1][1] > M[2][2]) { const double k = 2 * std::sqrt(1 + M[1][1] - M[0][0] - M[2][2]); c[0] = (M[0][2] - M[2][0]) / k; c[1] = (M[0][1] + M[1][0]) / k; c[2] = 0.25 * k; c[3] = (M[1][2] + M[2][1]) / k; }
         else { const double k = 2 * std::sqrt(1 + M[2][2] - M[0][0] - M[1][1]); c[0] = (M[1][0] - M[0][1]) / k; c[1] = (M[0][2] + M[2][0]) / k; c[2] = (M[1][2] + M[2][1]) / k; c[3] = 0.25 * k; }
     }
+    // synthetic if either signal matches (P_DETECT=2: both): zeroing a synthetic episode costs more than moving a real one
+    const bool synthetic = P_DETECT == 2 ? centred && mount : centred || mount;
     if (P_DETECT && !synthetic) { S->speed = P_V0_OTHER; S->moving = P_V0_OTHER > 0; }
     return VIOBENCH_STATUS_OK;
 }

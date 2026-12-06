@@ -319,9 +319,10 @@ Details: `results/stage3/README.md` (sections "Dec 5-6" and "Dec 6"); raw number
   `victor/stage3` (31c84fb). **2 submissions left** (stage closes Dec 6, 23:59 PT); the user submits.
 - The user asked for a fresh approach. New on `victor/stage3-fresh`: `native/imu_heading`, an IMU-only "heading x
   speed" estimator at 778 fuel/frame (sandbox). Rationale, numbers, negatives and the server estimate are in
-  `results/stage3/README.md`, section "Dec 6 (early morning)". Recommended next submission: `work/heading/h45t1.wasm`
-  (`bash scripts/build_heading_variant.sh h45t1 P_V0=0.45 P_TURN=1.0`, sha256 ec5a49f73af8f19b...): it beats our
-  current area if it lands below about 5.4 m. User's caution: benchmark-specific tricks lost accuracy on harder
+  `results/stage3/README.md`, section "Dec 6 (early morning)". Recommended next submission: `work/heading/h45t1s.wasm`
+  (`bash scripts/build_heading_variant.sh h45t1s P_V0=0.45 P_TURN=1.0`, sha256 73be6fd6ee822064..., 691 fuel/frame local): it beats our
+  current area if it lands below about 5.4 m. Hedges: `h45t1s_all` (84abf0b0d607d621..., moves on every config) and
+  `h45t1s_strict` (fbf9f9f493c3e75d..., both synthetic signals required). User's caution: benchmark-specific tricks lost accuracy on harder
   private sets in stage 1; it was judged only against zero output on our own agile flights, so treat it as a bet.
 
 ## Not completed or not known

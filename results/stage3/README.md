@@ -328,13 +328,16 @@ Robustness to the autopilot (the private settings are unknown): 40 flights with 
 (`NOPATCH=1`, mean speed 0.28 m/s vs 0.55 for our agile patch): `h45t1` 1.894 vs zero 2.399 (ratio 0.79; V0 0.35
 would give 0.61); x2.5-scaled fast flights (1.24 m/s): 0.65. V0 = 0.45 beats zero output across that range.
 
-`h45t1s` = `h45t1` with a SIMD IMU sum: identical outputs, **691 fuel/frame** (sha256 `25760972ea4c022a...`).
+`h45t1s` = `h45t1` with a SIMD IMU sum and a looser synthetic test (`P_DETECT=1`: centred cx, cy **or** an exact
+axis-permutation `T_cam_imu` with zero translation; wrongly zeroing synthetic episodes would lose the whole gain, wrongly
+moving a real one costs little): identical outputs on all local sets, **691 fuel/frame** in the sandbox, 144/144
+episodes completed (s3 1.748, s3t 1.333, agc 0.557, x25 3.070, held-out imu60b 1.927 m). Hedges: `h45t1s_all`
+(`P_DETECT=0`, moves on every config), `h45t1s_strict` (`P_DETECT=2`, both signals required).
 
 Expected server result for `h45t1` (estimate, not measured): if zero output is about 6.0 m on the 37 episodes and
 the real episodes get zero output, a synthetic ratio of 0.65-0.85 gives about 4.7-5.3 m at about 850 fuel
 (server fuel has been 1.06-1.17x local). The real-episode zero-output numbers will also come back in the per-episode
-table, which is useful for the last submission. Hedge builds: `h35t1` (V0 0.35, c164c1a1d022...), `h60t1` (V0 0.6,
-180c34163762...), `h45t1all` (moves on every config, ebaccd7c61ce...).
+table, which is useful for the last submission. Hashes: see the AGENTS.md handoff (Dec 6 early morning).
 
 ## Next steps
 
