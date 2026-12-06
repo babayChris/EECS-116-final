@@ -125,6 +125,36 @@
 #ifndef P_SKIP
 #define P_SKIP 0            // fuel attribution only: 1 = no tracking, 2 = no detection, 4 = no velocity prior, 8 = no propagation
 #endif
+#ifndef P_COV_PHASE
+#define P_COV_PHASE 0       // P_COV_DEFER: covariance propagated at frames with frame % P_CLONE_EVERY == this (1: the frame
+#endif                      // before a clone frame, so the clone-frame update uses a one-frame-old covariance)
+#ifndef P_VP_CLONE
+#define P_VP_CLONE 0        // 1: velocity prior at clone frames instead of light frames (pairs with P_COV_PHASE=1)
+#endif
+#ifndef P_COV_EVERY
+#define P_COV_EVERY P_CLONE_EVERY   // P_COV_DEFER: frames between covariance passes (> P_CLONE_EVERY needs P_COV_LAZY)
+#endif
+#ifndef P_COV_LAZY
+#define P_COV_LAZY 0        // 1: P stays at the last covariance pass; new clones, the velocity prior and corrections go
+#endif                      //    through the pending Phi (exact up to process noise; allows any P_COV_PHASE/P_COV_EVERY)
+#ifndef P_BUDGET
+#define P_BUDGET 0          // > 0: per-frame fuel budget (thousands, estimated from work counts): MSCKF candidates after the
+#endif                      //    first and detection cells run only while they fit
+#ifndef P_VP_LATE
+#define P_VP_LATE 0         // > 0: velocity prior after tracking/rows, deferred up to this many frames to fit P_BUDGET
+#endif
+#ifndef P_EVENTS
+#define P_EVENTS 0          // diagnostics only: per-frame work counts replace the angular-velocity outputs
+#endif
+#ifndef P_TRACK_RETRY
+#define P_TRACK_RETRY 1     // P_TPL_KEEP > 1: retry a failed track from zero image motion
+#endif
+#ifndef P_TPL_KEEP
+#define P_TPL_KEEP 1        // > 1: a feature keeps its tracking template up to this many frames (refreshes staggered by id)
+#endif
+#ifndef P_TPL_ERR
+#define P_TPL_ERR 0.6       // P_TPL_KEEP > 1: refresh early when the match error exceeds this fraction of the loss threshold
+#endif
 #ifndef P_MARGIN
 #define P_MARGIN 4          // search margin (gray pixels) of a tracking window around the predicted position
 #endif

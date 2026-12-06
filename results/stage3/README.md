@@ -1,4 +1,4 @@
-# Stage 3 preparation (November 26, 2026)
+# Stage 3 preparation (November 26 - December 6, 2026)
 
 Work on branch `victor/stage3`. Numbers are local (WASM sandbox unless noted) except the server section below.
 
@@ -149,11 +149,81 @@ other teams measured for stage 2, so they understate the agility; the warehouse 
 3. 10k fuel: covariance filtering alone costs far more (propagation + tracking ~0.3 M per frame at 3 clones), so the
    1 m at 10k goal needs a different estimator class, not tuning.
 
+## Dec 5-6: last-day submissions, real-world episodes
+
+The TA added 13 real-world episodes to the evaluation set (now 37: the 24 synthetic + 13 real; the real camera FoV is
+at the low end of the synthetic range) and every submission was re-scored: `m_d` 4.76 -> 3.9 m. Submissions of Dec 5
+(37-episode set; server fuel about 1.06-1.10x local):
+
+| Build | Defines on top of `ekf_sliced` | Mean ATE | Peak fuel |
+|---|---|---:|---:|
+| `m_d` (= `ekf_sliced`), re-scored | | 3.9 m | 230k |
+| `y4` | `P_MARGIN=1 P_LK_ITERS=2` | 4.18 m | 201k |
+| `k3e9` | y4 + `P_TPL_KEEP=3 P_TPL_ERR=0.9` | 4.33 m | 195k |
+| `y8` | y4 + `P_MAX_FEAT=6 P_DETECT_BELOW=4` | 4.36 m | 180k |
+
+All four are in the same area; parameter trims buy 5-10% fuel each and are now exhausted. **3 submissions remain in
+total; stage 3 closes Dec 6, 23:59.**
+
+## Dec 6: new fuel features (all default off; defaults reproduce earlier results)
+
+`ekf_sliced` base defines: `P_SPLIT=2 P_TRI_ITERS=3 P_CHI2_FAST=4 P_DETECT_STEP=3 P_DETECT_CELLS=1 P_MARGIN=2
+P_LK_ITERS=3 P_FLOATCOV=1 P_HALF=2 P_MAX_FEAT=8 P_DETECT_BELOW=6 P_MAX_UPDATE_FEAT=2 P_PHI_FRAME=1 P_CLONES=2 P_MIN_OBS=2
+P_VPRIOR_SIGMA=3 P_RHO_SIGMA=0.2 P_INIT_BG=0.01 P_GYRO_WALK=1e-4 P_FAST=2 P_DET_CAND=9 P_DET_REFINE=1 P_MAX_CAND=3
+P_MEAN_FRAME=1 P_COV_DEFER=1`.
+
+- `P_TPL_KEEP`/`P_TPL_ERR`: a feature keeps its tracking template for up to N frames (refreshes staggered by id, early
+  refresh when the match error passes the fraction of the loss threshold). About -1.1k per feature per frame.
+- `P_COV_LAZY`/`P_COV_EVERY`/`P_COV_PHASE`: P stays at the time of the last covariance pass; new clones (pose rows of the
+  pending Phi applied to P), the velocity prior (H = v rows of the pending Phi) and corrections (mapped by the pending
+  Phi) are exact up to process noise, so the 32k covariance pass can run every 8 frames on a frame without updates.
+- `P_BUDGET` (thousands): estimated fuel of the frame from work counts; MSCKF candidates after the first and detection
+  cells run only while they fit. `P_VP_LATE=N`: velocity prior after tracking/rows, deferred up to N frames to fit the
+  budget (never forced onto a clone frame). `P_TRACK_RETRY` (default 1), `P_COV_PHASE`, `P_VP_CLONE`: schedule options.
+- `P_EVENTS=1` (diagnostics only): per-frame work counts replace the angular-velocity outputs;
+  `scripts/fuel_events.py <events.wasm> <episodes>` fits unit costs (residual 3.8k): track 5k/feature, retry 1.4k,
+  template refresh 1.9k, detection cell 12k, new feature 4.7k, velocity prior 35k, covariance pass 32k, MSCKF candidate
+  19k, clone 20k, fixed 11k. Peaks were frames where detection + velocity prior/covariance + 2-3 candidates coincide.
+  (The `P_DOUBLE` section-doubling attribution gives inconsistent numbers: do not use it.)
+
+Local (sandbox; host for the x3 sets), not submitted:
+
+| Build | s3 (16) | s3t (4) | agc (4) | Max fuel | tune3 / test3 (x3 scale, host) |
+|---|---:|---:|---:|---:|---:|
+| zero output | 2.24 | 2.23 | 1.89 | | 7.16 / ~6.3 |
+| `m_d` | 2.06 | 0.93 | 0.30 | ~200k | 5.64 / 6.10 |
+| `k3e9` | 1.75 | 1.43 | 0.40 | 177k | 5.31 / 5.73 |
+| `w120` = k3e9 + `P_COV_LAZY=1 P_COV_EVERY=8 P_COV_PHASE=3 P_VP_LATE=3 P_BUDGET=120` | 1.93 | 1.35 | 0.43 | 140k | 6.72 / 6.19 |
+| `w120l2` = same with `P_VP_LATE=2` | 1.91 | 1.27 | 0.43 | 144k | 6.12 / 6.49 |
+
+Single flights move by up to 1 m with any change (chaotic in-flight starts), so differences under about 0.3 m on the
+small sets are noise. The x3 sets are near zero output for every build.
+
+## Dec 6: research and data checks for a bigger accuracy step
+
+On the area formula, accuracy at low fuel is now worth far more than fuel: a point at about 150k with 3.0 m would add
+roughly 0.4, a further fuel trim at current accuracy about 0.05. On the Nov 26 per-episode list of `ekf_main`, the
+first 12 server episodes average 1.6 m and the last 12 average 4.6 m: if those are the warehouse/forest flights, large
+scenes are about 75% of the synthetic error.
+
+- Rotor drag (Leishman/Beard; Abeywardena et al. arXiv 1607.01486): negative on the synthetic data
+  (`scripts/drag_check.py`: accelerometer residual vs body velocity, R^2 ~ 0). The 13 real-world episodes may well show
+  drag (real quadrotors do); untested, no real data locally.
+- Motion statistics (`scripts/accel_stats.py`): stage-3-like flights have 0.5-0.8 m/s^2 RMS acceleration, i.e. about
+  0.5-1 m of acceleration-driven displacement per 2 s window, but only about 2 mm over the filter's 0.07 s clone
+  window, which is why the depth and velocity priors decide the scale.
+- Recommended next experiment (Campos et al., ICRA 2020 "Inertial-only optimization"; ORB-SLAM3 scale refinement): a
+  long-window inertial scale fit beside the filter. Keyframes every ~0.2 s (filter position + IMU preintegration);
+  every ~1 s solve s * (p_k - p_0) = v0 t_k + g t_k^2 / 2 + D_k over 2-5 s for (s, v0), then use the result as the mean
+  of the velocity prior instead of zero (same 35k cost). Risk: tilt error leaks gravity (1 deg ~ 0.17 m/s^2 is fine,
+  5 deg is not); gravity direction can be added to the fit. First check offline in Python on host runs (fitted scale vs
+  true scale on s3 and the x3 sets). Alternatives: ORB-SLAM3-style 2-3 depth-prior hypotheses at the start, picked by
+  IMU consistency; a global scene-scale state on the depth prior (Zhou et al., ECCV 2022, scale/shift of a depth prior).
+- Not useful here: learned IMU-only odometry (IMO/Ex-IMO need thrust inputs), learned monocular depth (millions of fuel
+  per frame), microcontroller VIO systems (hardware optical flow or LED markers).
+
 ## Next steps
 
-- The large area is below 419k fuel: cut `ekf_sliced` further (per-feature tracking cost, fewer but better features,
-  velocity prior cost) or finish a much cheaper estimator; every halving of fuel at 4.76 m adds about 0.32.
-- Large scenes are half the server set and every build is near zero output on the scaled stand-in; goats' 1.5 m
-  suggests they handle them. Suspects: the 3 m inverse-depth prior and the zero-mean velocity prior.
-- Long-baseline rotation constraint against heading drift; faster flights in larger HSSD scenes as a warehouse stand-in.
-
+- Long-window inertial scale fit (above): offline check, then C++ in `native/vio_ekf` behind a `P_*` option.
+- Candidate low-fuel submissions already built locally: `w120`/`w120l2` (about 150-160k on the server expected).
+- Spend the last 3 submissions on builds that change accuracy, not on further trims.

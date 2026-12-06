@@ -385,6 +385,8 @@ struct Feature {
     V3 pw;
     double sig_rho;        // posterior inverse-depth std of that point
     Template tpl;          // patch from the previous frame
+    float ox, oy;          // feature position minus the template's grid point (P_TPL_KEEP > 1)
+    int tage;              // frames since the template was made
     int slam;              // SLAM slot (point in the state), -1 if none
 };
 
@@ -420,6 +422,12 @@ struct Estimator {
     double log_depth = std::log(P_DEPTH_PRIOR);  // running mean log-depth of well-triangulated points (adaptive prior)
     // diagnostics
     int st_slam_init = 0, st_slam_upd = 0, st_reopen = 0, reject_run = 0;
+    int ev[10] = {0};   // P_EVENTS: per-frame work counters written into the angular-velocity outputs
+    // P_BUDGET: estimated fuel of this frame so far (thousands; unit costs fitted with scripts/fuel_events.py)
+    double frame_cost() const {
+        return 11 + 5.0 * ev[0] + 1.4 * ev[1] + 1.9 * ev[2] + 12.0 * ev[3] + 4.7 * ev[4] + 35.0 * ev[5] + 32.0 * ev[6] + 17.0 * ev[7] + 19.0 * ev[8] + 20.0 * ev[9];
+    }
+    bool vp_pend = false; int vp_wait = 0; double vp_sig_pend = 0;   // P_VP_LATE: velocity prior waiting for budget
     int st_tracked = 0, st_lost = 0, st_cand = 0, st_tri_fail = 0, st_chi_fail = 0, st_used = 0, st_rows = 0;
 
     // SLAM points: world xyz in the state between the IMU block and the clones
@@ -521,11 +529,12 @@ struct Estimator {
                 R = R * expso3(w * dt);
             }
             if (P_SKIP & 128) { orthonormalize(R); return; }
-            if (P_COV_DEFER && frame % P_CLONE_EVERY != 0) {   // covariance later, over the accumulated interval
+            if (P_COV_DEFER && frame % P_COV_EVERY != P_COV_PHASE) {   // covariance later, over the accumulated interval
                 if (P_CLIP_SIGMA > 0) acc_qclip += clip_noise(imu, count);
                 orthonormalize(R);
                 return;
             }
+            ev[6]++;
             T = acc_T;
             const M3 SR = acc_SR; const V3 Sa = acc_Sa;
             acc_SR = M3::zero(); acc_Sa = V3{0, 0, 0}; acc_T = 0;
@@ -625,9 +634,73 @@ struct Estimator {
     }
 
     // ---------------------------------------------------------------- clones
+    // ---- lazy covariance (P_COV_LAZY): P refers to the time of the last covariance pass, the mean to now.
+    // The pending Phi (interval sums acc_*) maps error states then -> now.
+    struct PhiB { M3 th_bg, p_th, p_v, p_bg, p_ba, p_g, v_th, v_bg, v_ba, v_g; };
+    PhiB pending_phi() const {
+        PhiB b; const double T = acc_T;
+        b.th_bg = acc_SR * (-1.0);
+        b.v_th = skew(acc_Sa) * (-1.0);
+        b.v_ba = acc_SR * (-1.0);
+        b.v_g = M3::eye() * T;
+        b.v_bg = b.v_th * b.th_bg * 0.5;
+        b.p_v = M3::eye() * T;
+        b.p_th = b.v_th * (0.5 * T);
+        b.p_ba = b.v_ba * (0.5 * T);
+        b.p_g = M3::eye() * (0.5 * T * T);
+        b.p_bg = b.v_bg * (T / 3.0);
+        return b;
+    }
+    // out[0..3) += M * P[c0 .. c0+3) (kind: 0 dense, 1 scalar I, 2 skew, 3 skip)
+    static void blk_axpy(preal* const* out, const M3& M, int c0, int kd, int n, preal (*Pm)[NMAX]) {
+        if (kd == 3) return;
+        for (int i = 0; i < 3; i++) {
+            if (kd == 1) { axpyx(out[i], Pm[c0 + i], (preal)M.m[0][0], n); continue; }
+            for (int k = 0; k < 3; k++) if (kd != 2 || k != i) axpyx(out[i], Pm[c0 + k], (preal)M.m[i][k], n);
+        }
+    }
+    // rows r0..r0+3 of (Phi_pending P): r0 = 0 (theta), 3 (p) or 6 (v)
+    void phi_rows(int r0, preal* const* out, const PhiB& b, int n) {
+        for (int i = 0; i < 3; i++) for (int j = 0; j < n; j++) out[i][j] = P[r0 + i][j];
+        const int k3 = P_FAST >= 2 ? 3 : 0;
+        if (r0 == 0) blk_axpy(out, b.th_bg, 9, 0, n, P);
+        if (r0 == 3) { blk_axpy(out, b.p_th, 0, 2, n, P); blk_axpy(out, b.p_v, 6, 1, n, P); blk_axpy(out, b.p_bg, 9, k3, n, P);
+                       blk_axpy(out, b.p_ba, 12, 0, n, P); blk_axpy(out, b.p_g, 15, 1, n, P); }
+        if (r0 == 6) { blk_axpy(out, b.v_th, 0, 2, n, P); blk_axpy(out, b.v_bg, 9, k3, n, P);
+                       blk_axpy(out, b.v_ba, 12, 0, n, P); blk_axpy(out, b.v_g, 15, 1, n, P); }
+    }
+    // (H x)[r0..r0+3) for a row vector set given as columns: y_i = x[r0+i] + sum_blocks M x[c0..]
+    static V3 phi_apply(int r0, const PhiB& b, const double* x) {
+        auto mv = [&](const M3& M, int c0) { return M * V3{x[c0], x[c0 + 1], x[c0 + 2]}; };
+        V3 y{x[r0], x[r0 + 1], x[r0 + 2]};
+        if (r0 == 0) y = y + mv(b.th_bg, 9);
+        if (r0 == 3) y = y + mv(b.p_th, 0) + mv(b.p_v, 6) + mv(b.p_bg, 9) + mv(b.p_ba, 12) + mv(b.p_g, 15);
+        if (r0 == 6) y = y + mv(b.v_th, 0) + mv(b.v_bg, 9) + mv(b.v_ba, 12) + mv(b.v_g, 15);
+        return y;
+    }
+
     void add_clone() {
         const int n = dim();
+        ev[9]++;
         const int c = n;  // new block at the end
+        if (P_COV_LAZY && acc_T > 0) {   // clone rows = pose rows of Phi_pending P; clone block = Phi P Phi^T (pose)
+            const PhiB b = pending_phi();
+            static preal cr[6][NMAX];
+            preal* o0[3] = {cr[0], cr[1], cr[2]}; preal* o1[3] = {cr[3], cr[4], cr[5]};
+            phi_rows(0, o0, b, n); phi_rows(3, o1, b, n);
+            double col[NMAX];
+            for (int i = 0; i < 6; i++) {
+                for (int j = 0; j < n; j++) { P[c + i][j] = cr[i][j]; P[j][c + i] = cr[i][j]; }
+                for (int j = 0; j < NI; j++) col[j] = cr[i][j];
+                const V3 a0 = phi_apply(0, b, col), a1 = phi_apply(3, b, col);
+                const double cc[6] = {a0.x, a0.y, a0.z, a1.x, a1.y, a1.z};
+                for (int j = 0; j < 6; j++) P[c + i][c + j] = (preal)cc[j];
+            }
+            for (int i = 0; i < 6; i++) for (int j = 0; j < i; j++) { const preal m = (P[c + i][c + j] + P[c + j][c + i]) * (preal)0.5; P[c + i][c + j] = P[c + j][c + i] = m; }
+            clones[nclones] = {next_clone_id++, R, p};
+            nclones++;
+            return;
+        }
         // new clone = (theta, p) of the IMU state: copy rows/cols 0..5
         for (int j = 0; j < n; j++) {
             for (int i = 0; i < 6; i++) { P[c + i][j] = P[i][j]; P[j][c + i] = P[j][i]; }
@@ -999,10 +1072,12 @@ struct Estimator {
         { double a = 0, b = 0; for (int i = 0; i < 3; i++) { a += dx[i] * dx[i]; b += dx[6 + i] * dx[6 + i]; }
           if (a > 0.01 || b > 0.25) std::fprintf(stderr, "frame %d big correction: dtheta %.3f dv %.3f nslam %d\n", frame, std::sqrt(a), std::sqrt(b), nslam); }
 #endif
-        R = expso3(V3{dx[0], dx[1], dx[2]}) * R;
+        V3 dth{dx[0], dx[1], dx[2]}, dp{dx[3], dx[4], dx[5]}, dv{dx[6], dx[7], dx[8]};
+        if (P_COV_LAZY && acc_T > 0) { const PhiB b = pending_phi(); dth = phi_apply(0, b, dx); dp = phi_apply(3, b, dx); dv = phi_apply(6, b, dx); }
+        R = expso3(dth) * R;
         orthonormalize(R);
-        p = p + V3{dx[3], dx[4], dx[5]};
-        v = v + V3{dx[6], dx[7], dx[8]};
+        p = p + dp;
+        v = v + dv;
         bg = bg + V3{dx[9], dx[10], dx[11]};
         ba = ba + V3{dx[12], dx[13], dx[14]};
         g = g + V3{dx[15], dx[16], dx[17]};
@@ -1048,7 +1123,7 @@ struct Estimator {
 
     void ekf_update(int m, int nc) {
         const int n = dim();
-        st_last_m = m;
+        st_last_m = m; ev[7] += m;
 #ifdef P_CHECKPSD
         { double mx = 0; int bi = -1, bj = -1; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) if (!(std::fabs((double)P[i][j]) < 1e6)) { bi = i; bj = j; }
           for (int i = 0; i < m; i++) for (int k = 0; k < nc; k++) mx = std::max(mx, std::fabs(Hs[i][k]));
@@ -1265,8 +1340,24 @@ struct Estimator {
     // weak zero-mean velocity pseudo-measurement (bounds IMU-only drift when vision starves)
     void velocity_prior(double sigma) {
         const int n = dim();
+        ev[5]++;
+        static preal Rv[3][NMAX];   // rows of H P (H selects v, or the v rows of the pending Phi with P_COV_LAZY)
         double S[3][3];
-        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) S[i][j] = P[6 + i][6 + j] + (i == j ? sigma * sigma : 0);
+        if (P_COV_LAZY && acc_T > 0) {   // H = v rows of Phi_pending: Rv = H P, S = H P H^T + sigma^2
+            const PhiB b = pending_phi();
+            preal* o[3] = {Rv[0], Rv[1], Rv[2]};
+            phi_rows(6, o, b, n);
+            double col[NMAX];
+            for (int a = 0; a < 3; a++) {
+                for (int j = 0; j < NI; j++) col[j] = Rv[a][j];
+                const V3 h = phi_apply(6, b, col);
+                S[a][0] = h.x; S[a][1] = h.y; S[a][2] = h.z; S[a][a] += sigma * sigma;
+            }
+            for (int a = 0; a < 3; a++) for (int c = 0; c < a; c++) S[a][c] = S[c][a] = 0.5 * (S[a][c] + S[c][a]);
+        } else {
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) S[i][j] = P[6 + i][6 + j] + (i == j ? sigma * sigma : 0);
+            for (int a = 0; a < 3; a++) for (int j = 0; j < n; j++) Rv[a][j] = P[6 + a][j];
+        }
         // invert 3x3
         const double det = S[0][0] * (S[1][1] * S[2][2] - S[1][2] * S[2][1]) - S[0][1] * (S[1][0] * S[2][2] - S[1][2] * S[2][0]) + S[0][2] * (S[1][0] * S[2][1] - S[1][1] * S[2][0]);
         if (std::fabs(det) < 1e-30) return;
@@ -1275,9 +1366,7 @@ struct Estimator {
         I[1][0] = (S[1][2] * S[2][0] - S[1][0] * S[2][2]) / det; I[1][1] = (S[0][0] * S[2][2] - S[0][2] * S[2][0]) / det; I[1][2] = (S[0][2] * S[1][0] - S[0][0] * S[1][2]) / det;
         I[2][0] = (S[1][0] * S[2][1] - S[1][1] * S[2][0]) / det; I[2][1] = (S[0][1] * S[2][0] - S[0][0] * S[2][1]) / det; I[2][2] = (S[0][0] * S[1][1] - S[0][1] * S[1][0]) / det;
         const double r[3] = {-v.x, -v.y, -v.z};
-        // K = P[:, v] S^-1 ; P -= K P[v, :] using contiguous copies of rows 6..8 (P is symmetric)
-        static preal Rv[3][NMAX];
-        for (int a = 0; a < 3; a++) for (int j = 0; j < n; j++) Rv[a][j] = P[6 + a][j];
+        // K = (H P)^T S^-1 ; P -= K (H P)
         double dx[NMAX];
         for (int i = 0; i < n; i++) {
             const double c0 = Rv[0][i], c1 = Rv[1][i], c2 = Rv[2][i];
@@ -1309,10 +1398,10 @@ struct Estimator {
         double depth_sum = 0; int depth_n = 0;
         int tried = 0, slam_new = 0;
         const int chi_before = st_chi_fail;
-        for (int q = 0; q < count && used < P_MAX_UPDATE_FEAT && tried < P_MAX_CAND; q++) {
+        for (int q = 0; q < count && used < P_MAX_UPDATE_FEAT && tried < P_MAX_CAND && (P_BUDGET == 0 || tried == 0 || frame_cost() + 19.0 <= P_BUDGET); q++) {
             Feature& f = feats[idx[q]];
             if (f.nobs < P_MIN_OBS) continue;
-            tried++;
+            tried++; ev[8]++;
             unsigned long long t_ = 0;
 #if !defined(__wasm__) && defined(P_PROF)
             t_ = __rdtsc();
@@ -1360,23 +1449,24 @@ struct Estimator {
         }
         const int border = WR + 1;
         int searched = 0;
-        for (int q = 0; q < P_GRID_X * P_GRID_Y && nfeats < P_MAX_FEAT && searched < max_cells; q++) {
+        for (int q = 0; q < P_GRID_X * P_GRID_Y && nfeats < P_MAX_FEAT && searched < max_cells && (P_BUDGET == 0 || frame_cost() + 16.7 <= P_BUDGET); q++) {
             const int c = (detect_cell + q) % (P_GRID_X * P_GRID_Y);
             if (occupied[c]) continue;
             const int gx = c % P_GRID_X, gy = c / P_GRID_X;
             const int x0 = std::max(border, gx * CW), x1 = std::min(GW - border, (gx + 1) * CW);
             const int y0 = std::max(border, gy * CH), y1 = std::min(GH - border, (gy + 1) * CH);
-            searched++;
+            searched++; ev[3]++;
             int bx, by;
             if (x1 - x0 < 3 || y1 - y0 < 3) continue;
             if (P_DET_CAND > 0 ? !sparse_corner(rgb, x0, y0, x1, y1, (unsigned)(frame * 31 + c), bx, by) : !best_corner(rgb, x0, y0, x1, y1, bx, by)) continue;
             Feature& f = feats[nfeats];
+            ev[4]++;
             static float win[WS * WS];
             if (!extract_window(rgb, bx, by, win)) continue;
             make_template(win, bx, by, bx, by, f.tpl);
             if (!f.tpl.ok) continue;
             nfeats++;
-            f.id = next_feat_id++; f.x = (float)bx; f.y = (float)by; f.nobs = 0; f.alive = true; f.has_pw = false; f.slam = -1;
+            f.ox = f.oy = 0; f.tage = 0; f.id = next_feat_id++; f.x = (float)bx; f.y = (float)by; f.nobs = 0; f.alive = true; f.has_pw = false; f.slam = -1;
         }
         detect_cell = (detect_cell + std::max(searched, 1)) % (P_GRID_X * P_GRID_Y);
     }
@@ -1550,6 +1640,7 @@ struct Estimator {
 
     // ---------------------------------------------------------------- per frame
     void step(double t, const uint8_t* rgb, const double* imu, int count, double* out) {
+        for (int i = 0; i < 10; i++) ev[i] = 0;
         if (frame == 0) {
             init_state(imu, count);
             t_last = t;
@@ -1608,7 +1699,9 @@ struct Estimator {
             const double vp_sigma = (P_BALANCE && P_SPLIT ? vp_base / std::sqrt((double)P_CLONE_EVERY) : vp_base) / std::sqrt((double)P_VPRIOR_EVERY);
             const bool vp_turn = P_VPRIOR_EVERY == 1 || frame % (P_CLONE_EVERY * P_VPRIOR_EVERY) == P_VPRIOR_PHASE;
             twice(4, [&] { velocity_prior(vp_sigma); });
-            if (P_VPRIOR_SIGMA > 0 && !(P_SKIP & 4) && (light || !P_BALANCE) && vp_turn) velocity_prior(vp_sigma);
+            if (P_VPRIOR_SIGMA > 0 && !(P_SKIP & 4) && (P_VP_CLONE ? frame % P_CLONE_EVERY == 0 : (light || !P_BALANCE) && vp_turn)) {
+                if (P_VP_LATE) { vp_pend = true; vp_sig_pend = vp_sigma; } else velocity_prior(vp_sigma);
+            }
             if (P_VZ_SIGMA > 0 && (light || !P_BALANCE)) vertical_prior(P_BALANCE && P_SPLIT ? P_VZ_SIGMA / std::sqrt((double)P_CLONE_EVERY) : P_VZ_SIGMA);
             twice(1, [&] { track(rgb, R_prev, p_prev); });
 #ifndef __wasm__
@@ -1709,7 +1802,12 @@ struct Estimator {
             for (int k = 0; k < nfeats; k++) if (feats[k].alive) feats[w++] = feats[k];
             nfeats = w;
             }
-            twice(2, [&] { detect(rgb, P_DETECT_CELLS); });
+            // P_VP_LATE: the velocity prior after tracking and the MSCKF rows, when it fits the budget (at most P_VP_LATE frames late)
+            if (P_VP_LATE && vp_pend) {
+                if (P_BUDGET == 0 || frame_cost() + 35.0 <= P_BUDGET || (vp_wait >= P_VP_LATE && !clone_frame)) { velocity_prior(vp_sig_pend); vp_pend = false; vp_wait = 0; }
+                else vp_wait++;
+            }
+            twice(2, [&] { if (light) detect(rgb, P_BALANCE && P_SPLIT ? P_DETECT_CELLS * P_DETECT_MULT : P_DETECT_CELLS); });
 #ifndef __wasm__
             if (ext_n < 0)
 #endif
@@ -1771,6 +1869,23 @@ struct Estimator {
             const V3 Y = R10 * X + t10;
             float px = f.x, py = f.y;
             if (Y.z > 0.05) { px = (float)(fx * Y.x / Y.z + cx); py = (float)(fy * Y.y / Y.z + cy); }
+#if P_TPL_KEEP > 1
+            // persistent template: (dx, dy) is the displacement of the template's grid patch since it was made
+            const float bx0 = f.tpl.ix + f.ox, by0 = f.tpl.iy + f.oy;   // feature position the template refers to
+            float dx = px - bx0, dy = py - by0, err;
+            int wcx, wcy;
+            bool ok = track_template(rgb, f.tpl, dx, dy, win, wcx, wcy, err); ev[0]++;
+            if (P_TRACK_RETRY && !ok && (px != f.x || py != f.y)) { ev[1]++; dx = f.x - bx0; dy = f.y - by0; ok = track_template(rgb, f.tpl, dx, dy, win, wcx, wcy, err); }
+            if (ok) {
+                f.x = bx0 + dx; f.y = by0 + dy;
+                f.tage++;
+                // keep the template unless it is old (staggered by feature id) or matching it got hard
+                const float lost_at = std::min((float)P_LK_MAX_ERR, (float)P_LK_REL_ERR * f.tpl.contrast + 1.0f);
+                if ((f.id + frame) % P_TPL_KEEP != 0 && err < P_TPL_ERR * lost_at) { st_tracked++; continue; }
+                f.tage = 0; ev[2]++;
+                const int ix = (int)std::lround(f.x), iy = (int)std::lround(f.y);
+                f.ox = f.x - ix; f.oy = f.y - iy;
+#else
             float dx = px - f.x, dy = py - f.y, err;
             int wcx, wcy;
             bool ok = track_template(rgb, f.tpl, dx, dy, win, wcx, wcy, err);
@@ -1778,6 +1893,7 @@ struct Estimator {
             if (ok) {
                 f.x += dx; f.y += dy;
                 const int ix = (int)std::lround(f.x), iy = (int)std::lround(f.y);
+#endif
                 // next template from the same window when it covers the new grid patch
                 make_template(win, wcx, wcy, ix, iy, f.tpl);
                 if (!f.tpl.ok && extract_window(rgb, ix, iy, win)) make_template(win, ix, iy, ix, iy, f.tpl);
@@ -1845,6 +1961,7 @@ struct Estimator {
         const V3 wc = R_ci * w_last;
         out[7] = vc.x; out[8] = vc.y; out[9] = vc.z;
         out[10] = wc.x; out[11] = wc.y; out[12] = wc.z;
+        if (P_EVENTS) { out[10] = ev[0] + 100.0 * ev[1] + 1e4 * ev[2]; out[11] = ev[3] + 100.0 * ev[4] + 1e4 * ev[5] + 1e6 * ev[6]; out[12] = ev[7] + 1e3 * ev[8] + 1e6 * ev[9]; }
     }
 };
 

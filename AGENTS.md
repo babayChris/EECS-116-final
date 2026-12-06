@@ -1,6 +1,6 @@
 # Agent handoff — EECS 116 Final
 
-Last updated: November 26, 2026 (America/Los_Angeles, evening), stage 3 submissions and the low-fuel EKF on `victor/stage3`. Sections below are dated; earlier ones are
+Last updated: December 6, 2026 (America/Los_Angeles, ~1 am), last day of stage 3, branch `victor/stage3` (uncommitted Dec 6 work). Sections below are dated; earlier ones are
 snapshots and some of their "not yet" statements are superseded by later sections.
 
 ## Goal and conversation context
@@ -290,6 +290,27 @@ Details: `results/stage3/README.md` (sections "Server results", "Low-fuel EKF", 
   `scripts/lite_sweep.sh` (host sweeps of any native source via `SRC=`), `scripts/fuel_frames.py` (per-frame fuel
   summary), `scripts/zero_ate.py`, `scripts/build_lite_variant.sh`, `scripts/host_lite_debug.py`, `scripts/host_lite_truth.py`.
 - Submissions so far are made by the user; 1 per day was left after the first stage 3 uploads.
+
+
+## Update, December 6, 2026 (~1 am): last day of stage 3
+
+Details: `results/stage3/README.md` (sections "Dec 5-6" and "Dec 6"); raw numbers `results/stage3/server.json`.
+
+- **Evaluation set changed:** the TA added 13 real-world episodes (now 37 = 24 synthetic + 13 real; real camera FoV at
+  the low end of the synthetic range). Everything was re-scored (`m_d` 4.76 -> 3.9 m / 230k).
+- Dec 5 submissions (all trims of `ekf_sliced`): `y4` 4.18 m / 201k, `k3e9` 4.33 m / 195k, `y8` 4.36 m / 180k.
+- **3 submissions remain in total; stage 3 (final stage) closes Dec 6, 23:59.** The user submits; recommend only.
+- New `vio_ekf` options (default off, defaults reproduce): `P_TPL_KEEP`/`P_TPL_ERR` (persistent templates),
+  `P_COV_LAZY`/`P_COV_EVERY`/`P_COV_PHASE` (covariance pass every N frames, exact clone/prior/correction handling),
+  `P_BUDGET` + `P_VP_LATE` (per-frame fuel budget from work counts), `P_EVENTS` + `scripts/fuel_events.py` (per-frame
+  unit costs). Built locally, not submitted: `w120`/`w120l2` at 140-144k local peak, accuracy similar to `k3e9` on
+  synthetic sets, worse on the x3-scale stand-in.
+- Strategy: accuracy at low fuel now dominates the area (a 150k / 3.0 m point would add about 0.4). Synthetic large
+  scenes look like about 75% of the error. Rotor drag is absent in the synthetic IMU (`scripts/drag_check.py`); the
+  recommended next step is a long-window (2-5 s) inertial scale fit beside the filter (Campos et al. ICRA 2020 /
+  ORB-SLAM3), feeding the velocity prior's mean. Not started; check offline in Python first.
+- Build bases used tonight are in `work/y4_base.txt`, `work/k3e9_base.txt`, `work/L4_base.txt` (local, ignored by git)
+  and written out in the stage 3 README.
 
 ## Not completed or not known
 

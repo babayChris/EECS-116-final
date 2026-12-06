@@ -1,18 +1,128 @@
 {
-  "note": "Stage 3 server results (private_stage3, 24 episodes, mean unaligned ATE, max fuel per frame), as reported by the user on Nov 26, 2026. Frontier points of other teams/baselines as listed on the server that day.",
-  "submissions": [
-    {"label": "ekf_main", "build": "scripts/build_stage3.sh ekf_main", "ate_mean": 3.08, "sim3_ate_mean": 1.31, "ate_median": 2.88, "velocity_rmse": 0.405, "fuel_max": 1100000, "fuel_p95": 902400,
-     "per_episode_ate_server_order": [0.403, 0.924, 3.78, 1.19, 0.601, 1.72, 1.66, 2.87, 2.33, 1.58, 0.796, 1.14, 4.6, 4.98, 5.77, 6.12, 3.2, 4.78, 1.31, 7.96, 4.25, 3.12, 2.89, 5.94],
-     "frontier": false},
-    {"label": "ekf_ultra", "build": "scripts/build_stage3.sh ekf_ultra", "ate_mean": 4.0, "fuel_max": 460000, "frontier": false},
-    {"label": "m_d", "build": "scripts/build_stage3.sh ekf_sliced (byte-identical wasm, sha256 4dde2a9c00b74fb5ae0eafa908abc0e1a767d9c15bb733e40abe13ec9e2fb828)", "ate_mean": 4.76, "fuel_max": 230000, "frontier": true}
-  ],
-  "frontier_others": [
-    {"label": "gyro heading + speed prior low fuel cpp", "team": "Bayesically Lost", "ate_mean": 8.79, "fuel_max": 81},
-    {"label": "cpp_minimal", "team": "baseline", "ate_mean": 7.55, "fuel_max": 113},
-    {"label": "python_minimal", "team": "baseline", "ate_mean": 7.55, "fuel_max": 214000},
-    {"label": "Nov20S3Final", "team": "goats of 116", "ate_mean": 1.5, "fuel_max": 419000},
-    {"label": "fast_vins", "team": "Bayesed Bots", "ate_mean": 0.7, "fuel_max": 1700000},
-    {"label": "a6-640-intfull-f30", "team": "Team Robot", "ate_mean": 0.6, "fuel_max": 4100000}
-  ]
+ "note": "Stage 3 server results (private_stage3, 24 episodes, mean unaligned ATE, max fuel per frame), as reported by the user on Nov 26, 2026. Frontier points of other teams/baselines as listed on the server that day. Dec 5-6: the TA added 13 real-world episodes to the evaluation set (37 episodes: 24 synthetic + 13 real; real camera FoV at the low end of the synthetic range); every submission was re-scored, e.g. m_d 4.76 -> 3.9 m. Nov 26 numbers above are on the old 24-episode set.",
+ "submissions": [
+  {
+   "label": "ekf_main",
+   "build": "scripts/build_stage3.sh ekf_main",
+   "ate_mean": 3.08,
+   "sim3_ate_mean": 1.31,
+   "ate_median": 2.88,
+   "velocity_rmse": 0.405,
+   "fuel_max": 1100000,
+   "fuel_p95": 902400,
+   "per_episode_ate_server_order": [
+    0.403,
+    0.924,
+    3.78,
+    1.19,
+    0.601,
+    1.72,
+    1.66,
+    2.87,
+    2.33,
+    1.58,
+    0.796,
+    1.14,
+    4.6,
+    4.98,
+    5.77,
+    6.12,
+    3.2,
+    4.78,
+    1.31,
+    7.96,
+    4.25,
+    3.12,
+    2.89,
+    5.94
+   ],
+   "frontier": false
+  },
+  {
+   "label": "ekf_ultra",
+   "build": "scripts/build_stage3.sh ekf_ultra",
+   "ate_mean": 4.0,
+   "fuel_max": 460000,
+   "frontier": false
+  },
+  {
+   "label": "m_d",
+   "build": "scripts/build_stage3.sh ekf_sliced (byte-identical wasm, sha256 4dde2a9c00b74fb5ae0eafa908abc0e1a767d9c15bb733e40abe13ec9e2fb828)",
+   "ate_mean": 4.76,
+   "fuel_max": 230000,
+   "frontier": true
+  },
+  {
+   "label": "ekf-sliced 8feat margin1 lk2 (y4)",
+   "build": "build_ekf_variant.sh y4 $(cat work/y4_base.txt) (ekf_sliced + P_MARGIN=1 P_LK_ITERS=2)",
+   "ate_mean": 4.18,
+   "fuel_max": 201100,
+   "eval_set": "37 episodes (24 synthetic + 13 real)",
+   "submitted": "2026-12-05 23:51"
+  },
+  {
+   "label": "ekf-sliced margin1 lk2 tplkeep3 (k3e9)",
+   "build": "y4 + P_TPL_KEEP=3 P_TPL_ERR=0.9",
+   "sha256_prefix": "93bbb2dfd297",
+   "ate_mean": 4.33,
+   "fuel_max": 195300,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-05 23:58"
+  },
+  {
+   "label": "ekf-sliced 6feat margin1 lk2 (y8)",
+   "build": "y4 + P_MAX_FEAT=6 P_DETECT_BELOW=4",
+   "sha256_prefix": "6f16f35b35c8",
+   "ate_mean": 4.36,
+   "fuel_max": 179700,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-05 23:59",
+   "server_tag": "Best solution"
+  }
+ ],
+ "frontier_others": [
+  {
+   "label": "gyro heading + speed prior low fuel cpp",
+   "team": "Bayesically Lost",
+   "ate_mean": 8.79,
+   "fuel_max": 81
+  },
+  {
+   "label": "cpp_minimal",
+   "team": "baseline",
+   "ate_mean": 7.55,
+   "fuel_max": 113
+  },
+  {
+   "label": "python_minimal",
+   "team": "baseline",
+   "ate_mean": 7.55,
+   "fuel_max": 214000
+  },
+  {
+   "label": "Nov20S3Final",
+   "team": "goats of 116",
+   "ate_mean": 1.5,
+   "fuel_max": 419000
+  },
+  {
+   "label": "fast_vins",
+   "team": "Bayesed Bots",
+   "ate_mean": 0.7,
+   "fuel_max": 1700000
+  },
+  {
+   "label": "a6-640-intfull-f30",
+   "team": "Team Robot",
+   "ate_mean": 0.6,
+   "fuel_max": 4100000
+  }
+ ],
+ "rescored_dec6": {
+  "m_d / ekf_sliced_200k": {
+   "ate_mean": 3.9,
+   "fuel_max": 230100
+  }
+ },
+ "remaining_submissions": "3 in total; stage 3 closes 2026-12-06 23:59 (America/Los_Angeles)"
 }
