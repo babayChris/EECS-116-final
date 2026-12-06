@@ -1396,7 +1396,14 @@ struct Estimator {
         I[0][0] = (S[1][1] * S[2][2] - S[1][2] * S[2][1]) / det; I[0][1] = (S[0][2] * S[2][1] - S[0][1] * S[2][2]) / det; I[0][2] = (S[0][1] * S[1][2] - S[0][2] * S[1][1]) / det;
         I[1][0] = (S[1][2] * S[2][0] - S[1][0] * S[2][2]) / det; I[1][1] = (S[0][0] * S[2][2] - S[0][2] * S[2][0]) / det; I[1][2] = (S[0][2] * S[1][0] - S[0][0] * S[1][2]) / det;
         I[2][0] = (S[1][0] * S[2][1] - S[1][1] * S[2][0]) / det; I[2][1] = (S[0][1] * S[2][0] - S[0][0] * S[2][1]) / det; I[2][2] = (S[0][0] * S[1][1] - S[0][1] * S[1][0]) / det;
-        const double r[3] = {-v.x, -v.y, -v.z};
+        double r[3] = {-v.x, -v.y, -v.z};
+        if (P_VP_FWD > 0) {   // heading prior: mean = P_VP_FWD m/s along the camera's horizontal forward axis
+            const V3 f = R * (R_ic * V3{0, 0, 1});
+            const V3 u = g * (-1.0 / (norm(g) + 1e-12));
+            V3 h = f - u * dot(f, u);
+            const double hn = norm(h);
+            if (hn > 0.2) { h = h * (P_VP_FWD / hn); r[0] += h.x; r[1] += h.y; r[2] += h.z; }
+        }
         // K = (H P)^T S^-1 ; P -= K (H P)
         double dx[NMAX];
         for (int i = 0; i < n; i++) {

@@ -312,6 +312,18 @@ Details: `results/stage3/README.md` (sections "Dec 5-6" and "Dec 6"); raw number
 - Build bases used tonight are in `work/y4_base.txt`, `work/k3e9_base.txt`, `work/L4_base.txt` (local, ignored by git)
   and written out in the stage 3 README.
 
+## Update, December 6, 2026 (early morning): server result, fresh-start branch `victor/stage3-fresh`
+
+- `k3e9_sc5g3` ("k3e9-scalestate-g0.3", scene-scale EKF state) scored **3.65 m / 202.3k** on the 37 episodes (server
+  "Best solution", claimed area 0.159%); first 24 (synthetic) 4.65 m, last 13 (real) 1.82 m. Committed on
+  `victor/stage3` (31c84fb). **2 submissions left** (stage closes Dec 6, 23:59 PT); the user submits.
+- The user asked for a fresh approach. New on `victor/stage3-fresh`: `native/imu_heading`, an IMU-only "heading x
+  speed" estimator at 778 fuel/frame (sandbox). Rationale, numbers, negatives and the server estimate are in
+  `results/stage3/README.md`, section "Dec 6 (early morning)". Recommended next submission: `work/heading/h45t1.wasm`
+  (`bash scripts/build_heading_variant.sh h45t1 P_V0=0.45 P_TURN=1.0`, sha256 ec5a49f73af8f19b...): it beats our
+  current area if it lands below about 5.4 m. User's caution: benchmark-specific tricks lost accuracy on harder
+  private sets in stage 1; it was judged only against zero output on our own agile flights, so treat it as a bet.
+
 ## Not completed or not known
 
 - The stage 2 private episodes and their generator are not available; all tuning used the gentler public flights.

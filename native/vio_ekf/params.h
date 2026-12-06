@@ -343,3 +343,6 @@
 #ifndef P_SCALE_TAU
 #define P_SCALE_TAU 3.0     // s: time constant of the acceleration EMA
 #endif
+#ifndef P_VP_FWD
+#define P_VP_FWD 0.0        // > 0: velocity prior mean = this speed (m/s) along the camera's horizontal forward axis (autopilot heading)
+#endif

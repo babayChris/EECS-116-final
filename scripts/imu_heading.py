@@ -57,18 +57,24 @@ def run(spec):
     yaw_rate = 0.0
     LEAK = float(os.environ.get("LEAK", "0")); VMAX = float(os.environ.get("VMAX", "2.0")); GT = float(os.environ.get("GUP_TAU", "0"))
     s_obs = V0; up_ema = None; a_f = 0.0
+    KP = float(os.environ.get("MAHONY", "0")); KI = float(os.environ.get("MKI", "0")); bhat = np.zeros(3)
     for i in range(n):
         t = ft[i]
         while j < len(imu) and imu[j, 0] <= t + 1e-9:
             dt = imu[j, 0] - t_prev if j > 0 else 0.0
             if dt > 0:
-                R = R @ expm(imu[j, 4:7] * dt)
+                wc = imu[j, 4:7] - bhat
+                if KP > 0 and np.linalg.norm(up_sum) > 0:
+                    ub = R.T @ (up_sum / np.linalg.norm(up_sum)); fb = imu[j, 1:4] / np.linalg.norm(imu[j, 1:4])
+                    e = np.cross(fb, ub)        # rotate the body so that the predicted up moves toward the measured one
+                    wc = wc - KP * e; bhat += KI * e * dt
+                R = R @ expm(wc * dt)
             fw = (Rgt_w[np.searchsorted(ft, imu[j, 0]).clip(0, n - 1)] if "rot" in orc else R) @ imu[j, 1:4]
             up_sum += fw
             if dt > 0 and GT > 0:
                 up_ema = fw.copy() if up_ema is None else up_ema + (fw - up_ema) * min(1.0, dt / GT)
-            if dt > 0 and LEAK > 0 and up_ema is not None and i > 0:
-                uu = up_ema / np.linalg.norm(up_ema)
+            if dt > 0 and LEAK > 0 and i > 0:
+                uu = (up_ema if GT > 0 else up_sum) / np.linalg.norm(up_ema if GT > 0 else up_sum)
                 a_f = (fw - 9.81 * uu) @ fh_prev
                 s_obs = min(VMAX, max(0.0, s_obs + a_f * dt - (s_obs - V0) * dt / LEAK))
             t_prev = imu[j, 0]; j += 1
@@ -78,6 +84,13 @@ def run(spec):
         if GT > 0 and up_ema is not None:
             u = up_ema / np.linalg.norm(up_ema)
         f = R @ fwd_c; fh = f - (f @ u) * u; fh /= np.linalg.norm(fh) + 1e-12
+        LEAD = float(os.environ.get("LEAD", "0"))
+        if LEAD:
+            wb_ = imu[max(j - 1, 0), 4:7] - bhat
+            yr_s = (R @ wb_) @ u
+            lead_s = locals().get("lead_s", 0.0) + float(os.environ.get("LEAD_A", "0.2")) * (yr_s - locals().get("lead_s", 0.0))
+            al = float(np.clip(LEAD * lead_s, -float(os.environ.get("LEADMAX", "0.8")), float(os.environ.get("LEADMAX", "0.8"))))
+            fh = np.cos(al) * fh + np.sin(al) * np.cross(u, fh)
         w_body = imu[max(j - 1, 0), 4:7]
         yaw_rate = 0.8 * yaw_rate + 0.2 * abs((R @ w_body) @ u)
         vh = vw_true[i] - (vw_true[i] @ u) * u
@@ -85,7 +98,8 @@ def run(spec):
         if sp_true > 0.2:
             ang.append(np.degrees(np.arccos(np.clip(vh @ fh / sp_true, -1, 1))))
         fh_prev = fh
-        s = sp_true if "speed" in orc else (s_obs if LEAK > 0 else V0) * (max(0.0, 1 - yaw_rate / TURN) if TURN > 0 else 1.0)
+        DEC = float(os.environ.get("DECAY", "0"))
+        s = sp_true if "speed" in orc else (s_obs if LEAK > 0 else V0) * (1.0 / (1 + (t - ft[0]) / DEC) if DEC > 0 else 1.0) * (max(0.0, 1 - yaw_rate / TURN) if TURN > 0 else 1.0)
         v = vh if "dir" in orc and "speed" in orc else s * (vh / (sp_true + 1e-9) if "dir" in orc else fh)
         if i > 0:
             p = p + v * (t - ft[i - 1])
