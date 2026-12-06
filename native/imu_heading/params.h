@@ -15,3 +15,6 @@
 #ifndef P_V0_OTHER
 #define P_V0_OTHER 0.0     // speed used when the config does not look synthetic (0 = report the start position)
 #endif
+#ifndef P_BODY
+#define P_BODY 1           // 1: the model in current camera axes (cheaper, same outputs up to rounding); 0: world-axes version
+#endif

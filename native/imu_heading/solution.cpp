@@ -25,6 +25,8 @@ struct State {
     double qc[4];               // w x y z of R_ci
     double t_imu = -1, t_frame = -1, yaw = 0, speed = P_V0;
     bool moving = true;
+    bool perm = false;          // T_cam_imu is the standard synthetic mount [[0,-1,0],[0,0,-1],[1,0,0]]
+    double U[3] = {0, 0, 0};    // P_BODY: the summed rotated specific force, in current camera axes
 };
 State* S = nullptr;
 
@@ -97,11 +99,16 @@ VIOBENCH_EXPORT(init) int32_t init(const char* json, uint32_t length) {
     }
     // synthetic if either signal matches (P_DETECT=2: both): zeroing a synthetic episode costs more than moving a real one
     const bool synthetic = P_DETECT == 2 ? centred && mount : centred || mount;
+    {
+        const double P[9] = {0, -1, 0, 0, 0, -1, 1, 0, 0};
+        S->perm = mount;
+        for (int i = 0; i < 9; i++) if (T[4 * (i / 3) + i % 3] != P[i]) S->perm = false;
+    }
     if (P_DETECT && !synthetic) { S->speed = P_V0_OTHER; S->moving = P_V0_OTHER > 0; }
     return VIOBENCH_STATUS_OK;
 }
 
-VIOBENCH_EXPORT(step) int32_t step(double t, const uint8_t*, const double* imu, int32_t n, double* out) {
+static int32_t step_world(double t, const uint8_t*, const double* imu, int32_t n, double* out) {
     // everything in camera axes: q = camera k -> camera 0, one rotation increment per frame from the summed gyro rate
     // (n is always 10), the up direction from the summed rotated specific force, forward = third column of R
     State& s = *S;
@@ -168,6 +175,86 @@ VIOBENCH_EXPORT(step) int32_t step(double t, const uint8_t*, const double* imu, 
     out[7] = -sp * k * b0; out[8] = -sp * k * b1; out[9] = sp * (1 - k * b2);   // R^T v = sp (e_z - k R^T up)
     out[10] = 0.1 * wx; out[11] = 0.1 * wy; out[12] = 0.1 * wz;
     return VIOBENCH_STATUS_OK;
+}
+
+// P_BODY: the same model in current camera axes. U <- dR^T U + f (second-order rotation of the sum), forward = e_z,
+// velocity v_b = speed (e_z - k U) is also the output twist, and only the position step needs q.
+static int32_t step_body(double t, const double* imu, double* out) {
+    State& s = *S;
+    double* q = s.q;
+#ifdef __wasm__
+    v128_t s0 = wasm_v128_load(imu + 1), s1 = wasm_v128_load(imu + 3), s2 = wasm_v128_load(imu + 5);
+    for (int k = 1; k < 10; k++) {
+        const double* r = imu + 7 * k;
+        s0 = wasm_f64x2_add(s0, wasm_v128_load(r + 1)); s1 = wasm_f64x2_add(s1, wasm_v128_load(r + 3)); s2 = wasm_f64x2_add(s2, wasm_v128_load(r + 5));
+    }
+    const double fx = wasm_f64x2_extract_lane(s0, 0), fy = wasm_f64x2_extract_lane(s0, 1), fz = wasm_f64x2_extract_lane(s1, 0);
+    const double gx = wasm_f64x2_extract_lane(s1, 1), gy = wasm_f64x2_extract_lane(s2, 0), gz = wasm_f64x2_extract_lane(s2, 1);
+#else
+    double gx = 0, gy = 0, gz = 0, fx = 0, fy = 0, fz = 0;
+    for (int k = 0; k < 10; k++) {
+        const double* r = imu + 7 * k;
+        fx += r[1]; fy += r[2]; fz += r[3]; gx += r[4]; gy += r[5]; gz += r[6];
+    }
+#endif
+    double wx, wy, wz, cx, cy, cz;
+    if (s.perm) { wx = -gy; wy = -gz; wz = gx; cx = -fy; cy = -fz; cz = fx; }
+    else {
+        const double (*C)[3] = s.R_ci;
+        wx = C[0][0] * gx + C[0][1] * gy + C[0][2] * gz; wy = C[1][0] * gx + C[1][1] * gy + C[1][2] * gz; wz = C[2][0] * gx + C[2][1] * gy + C[2][2] * gz;
+        cx = C[0][0] * fx + C[0][1] * fy + C[0][2] * fz; cy = C[1][0] * fx + C[1][1] * fy + C[1][2] * fz; cz = C[2][0] * fx + C[2][1] * fy + C[2][2] * fz;
+    }
+    const double t_last = imu[63];
+    double U0 = s.U[0], U1 = s.U[1], U2 = s.U[2];
+    if (s.t_imu >= 0) {
+        const double h = 0.05 * (t_last - s.t_imu);   // half-angle per unit summed rate (10 samples)
+        const double ax = wx * h, ay = wy * h, az = wz * h;
+        const double c = 1 - 0.5 * (ax * ax + ay * ay + az * az);
+        const double w = q[0], x = q[1], y = q[2], z = q[3];
+        const double q0 = c * w - x * ax - y * ay - z * az, q1 = c * x + w * ax + y * az - z * ay;
+        const double q2 = c * y + w * ay + z * ax - x * az, q3 = c * z + w * az + x * ay - y * ax;
+        const double qn = 1.5 - 0.5 * (q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3);
+        q[0] = q0 * qn; q[1] = q1 * qn; q[2] = q2 * qn; q[3] = q3 * qn;
+        // U <- exp(-[th]x) U = U - th x U + 1/2 th x (th x U), th = 2 a
+        const double tx = 2 * ax, ty = 2 * ay, tz = 2 * az;
+        const double a0 = ty * U2 - tz * U1, a1 = tz * U0 - tx * U2, a2 = tx * U1 - ty * U0;
+        const double b0 = ty * a2 - tz * a1, b1 = tz * a0 - tx * a2, b2 = tx * a1 - ty * a0;
+        U0 += 0.5 * b0 - a0; U1 += 0.5 * b1 - a1; U2 += 0.5 * b2 - a2;
+    }
+    s.t_imu = t_last;
+    U0 += cx; U1 += cy; U2 += cz;
+    s.U[0] = U0; s.U[1] = U1; s.U[2] = U2;
+    const double uu = U0 * U0 + U1 * U1 + U2 * U2 + 1e-30;
+    const double k = U2 / uu;
+    double sp = 0;
+    if (s.moving && s.t_frame >= 0) {
+        sp = s.speed / std::sqrt(1 - k * U2 + 1e-12);
+        if (P_TURN > 0) {
+            const double yr = std::fabs(wx * U0 + wy * U1 + wz * U2) * (0.1 / std::sqrt(uu));
+            s.yaw += P_TURN_A * (yr - s.yaw);
+            const double g = 1 - s.yaw * (1.0 / P_TURN);
+            sp *= g > 0 ? g : 0;
+        }
+    }
+    const double v0 = -sp * k * U0, v1 = -sp * k * U1, v2 = sp * (1 - k * U2);
+    if (sp > 0) {   // p += dt R(q) v
+        const double d = t - s.t_frame;
+        const double w = q[0], x = q[1], y = q[2], z = q[3];
+        const double e0 = 2 * (y * v2 - z * v1), e1 = 2 * (z * v0 - x * v2), e2 = 2 * (x * v1 - y * v0);
+        s.p[0] += d * (v0 + w * e0 + y * e2 - z * e1);
+        s.p[1] += d * (v1 + w * e1 + z * e0 - x * e2);
+        s.p[2] += d * (v2 + w * e2 + x * e1 - y * e0);
+    }
+    s.t_frame = t;
+    out[0] = s.p[0]; out[1] = s.p[1]; out[2] = s.p[2];
+    out[3] = q[1]; out[4] = q[2]; out[5] = q[3]; out[6] = q[0];
+    out[7] = v0; out[8] = v1; out[9] = v2;
+    out[10] = 0.1 * wx; out[11] = 0.1 * wy; out[12] = 0.1 * wz;
+    return VIOBENCH_STATUS_OK;
+}
+
+VIOBENCH_EXPORT(step) int32_t step(double t, const uint8_t* frame, const double* imu, int32_t n, double* out) {
+    return P_BODY ? step_body(t, imu, out) : step_world(t, frame, imu, n, out);
 }
 
 }  // extern "C"
