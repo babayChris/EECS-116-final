@@ -9,6 +9,9 @@
 #include <cstdlib>
 #include <cstring>
 #include "params.h"
+#ifdef __wasm__
+#include <wasm_simd128.h>
+#endif
 
 namespace {
 
@@ -100,11 +103,21 @@ VIOBENCH_EXPORT(step) int32_t step(double t, const uint8_t*, const double* imu, 
     // (n is always 10), the up direction from the summed rotated specific force, forward = third column of R
     State& s = *S;
     double* q = s.q;
+#ifdef __wasm__
+    v128_t s0 = wasm_v128_load(imu + 1), s1 = wasm_v128_load(imu + 3), s2 = wasm_v128_load(imu + 5);  // (ax ay) (az gx) (gy gz)
+    for (int k = 1; k < 10; k++) {
+        const double* r = imu + 7 * k;
+        s0 = wasm_f64x2_add(s0, wasm_v128_load(r + 1)); s1 = wasm_f64x2_add(s1, wasm_v128_load(r + 3)); s2 = wasm_f64x2_add(s2, wasm_v128_load(r + 5));
+    }
+    const double fx = wasm_f64x2_extract_lane(s0, 0), fy = wasm_f64x2_extract_lane(s0, 1), fz = wasm_f64x2_extract_lane(s1, 0);
+    const double gx = wasm_f64x2_extract_lane(s1, 1), gy = wasm_f64x2_extract_lane(s2, 0), gz = wasm_f64x2_extract_lane(s2, 1);
+#else
     double gx = 0, gy = 0, gz = 0, fx = 0, fy = 0, fz = 0;
     for (int k = 0; k < 10; k++) {
         const double* r = imu + 7 * k;
         fx += r[1]; fy += r[2]; fz += r[3]; gx += r[4]; gy += r[5]; gz += r[6];
     }
+#endif
     (void)n;
     const double (*C)[3] = s.R_ci;
     const double wx = C[0][0] * gx + C[0][1] * gy + C[0][2] * gz, wy = C[1][0] * gx + C[1][1] * gy + C[1][2] * gz, wz = C[2][0] * gx + C[2][1] * gy + C[2][2] * gz;
