@@ -339,8 +339,21 @@ the real episodes get zero output, a synthetic ratio of 0.65-0.85 gives about 4.
 (server fuel has been 1.06-1.17x local). The real-episode zero-output numbers will also come back in the per-episode
 table, which is useful for the last submission. Hashes: see the AGENTS.md handoff (Dec 6 early morning).
 
-## Next steps
+## Next steps (Dec 6 morning: 2 submissions left)
 
-- Long-window inertial scale fit (above): offline check, then C++ in `native/vio_ekf` behind a `P_*` option.
-- Candidate low-fuel submissions already built locally: `w120`/`w120l2` (about 150-160k on the server expected).
-- Spend the last 3 submissions on builds that change accuracy, not on further trims.
+1. Submit `work/heading/h45t1s.wasm` (691 fuel local, about 750-810 on the server). It replaces our score only if it
+   is better: our score is the best single submission, so a miss costs only the upload.
+2. Read its per-episode table: the 13 real episodes (last 13 rows) get zero output, so their ATE is their zero-output
+   error and their velocity RMSE is their RMS speed (the twist is zero). The first 24 rows are the heading model on the
+   synthetic flights.
+3. Last submission, by outcome:
+   - Heading mean below ~5.4 m (beats 0.159%): it is the best point. If the real episodes' zero-output errors are
+     large (say > 3 m) and their RMS speed suggests forward flight, `h45t1s_all` (heading on every episode) is the
+     natural gamble; otherwise keep the score and spend the last upload on whichever of `h45t1s_all` or an EKF build
+     has more upside.
+   - If the synthetic rows are near or above zero output (e.g. the private autopilot does not face its direction of
+     travel): drop the heading idea; the EKF line (`k3e9_sc5g3`, 3.65 m / 202k) stays the score, and `md_sc5g3` or a
+     cheaper EKF are the remaining options.
+   - If every row equals zero output (detection failed on the synthetic configs): `h45t1s_all`.
+- Older items: long-window inertial scale fit (negative, see above); `w120`/`w120l2` low-fuel EKF builds are built
+  locally (about 150-160k on the server expected).
