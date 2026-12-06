@@ -78,6 +78,25 @@ def run_episode(args):
     blob = json.dumps(config).encode()
     if lib.init(blob, len(blob)) != 0:
         raise RuntimeError("init failed")
+    if os.environ.get("GYRO_DEBIAS"):   # oracle: subtract the true gyro bias (from ground-truth rotations); "z" = yaw axis only
+        gt_ = episode.ground_truth_state(); ft = episode.frame_times
+        R_ci = np.array(config["T_cam_imu"])[:3, :3]
+        def qm(q):
+            x, y, z, w = q
+            return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+        def logso3(M):
+            th = np.arccos(np.clip((np.trace(M) - 1) / 2, -1, 1)); w = np.array([M[2,1]-M[1,2], M[0,2]-M[2,0], M[1,0]-M[0,1]])
+            return w * (0.5 if th < 1e-8 else th / (2 * np.sin(th)))
+        Rw = [R_ci.T @ qm(q) @ R_ci for q in gt_[:, 3:7]]
+        im = episode.imu; dif = []
+        for i in range(len(ft) - 1):
+            m = (im[:, 0] > ft[i]) & (im[:, 0] <= ft[i + 1])
+            if m.any(): dif.append(im[m, 4:7].mean(0) - logso3(Rw[i].T @ Rw[i + 1]) / (ft[i + 1] - ft[i]))
+        b = np.median(dif, 0)
+        if os.environ["GYRO_DEBIAS"] == "z":   # only the component along gravity in the body frame (at frame 0)
+            gb = Rw[0].T @ np.array([0, 0, 1.0]); gb = -im[0, 1:4] / np.linalg.norm(im[0, 1:4])
+            b = gb * (b @ gb)
+        episode.imu[:, 4:7] -= b
     est = np.zeros((episode.num_frames, 13))
     out = np.zeros(13)
     oracle_v = os.environ.get("ORACLE_V")

@@ -78,6 +78,246 @@
    "eval_set": "37 episodes",
    "submitted": "2026-12-05 23:59",
    "server_tag": "Best solution"
+  },
+  {
+   "label": "k3e9-scalestate-g0.3 (k3e9_sc5g3)",
+   "build": "k3e9 + P_SCALE_STATE=1 P_SCALE_SIG0=0.5 P_SCALE_WALK=0.05 P_SCALE_RES=0 P_SCALE_EXC=0.3",
+   "sha256": "901d3ebc70b474c655d054453f888f20aeaddd94719d85956ee657f1164d2b9 (truncated on the page)",
+   "ate_mean": 3.65,
+   "sim3_ate_mean": 1.68,
+   "rpe_rad": 0.0232,
+   "ate_median": 2.9,
+   "velocity_rmse": 0.493,
+   "fuel_max": 202300,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-06 02:32",
+   "server_tag": "Best solution, claimed area 0.159%",
+   "synthetic_mean_first24": 4.649,
+   "real_mean_last13": 1.819,
+   "per_episode": [
+    {
+     "id": "30755ac25f17",
+     "frames": 1200,
+     "ate": 3.37,
+     "sim3": 0.937
+    },
+    {
+     "id": "500bc1fdb426",
+     "frames": 1200,
+     "ate": 3.31,
+     "sim3": 1.83
+    },
+    {
+     "id": "92c12d5a6a04",
+     "frames": 1200,
+     "ate": 4.7,
+     "sim3": 1.58
+    },
+    {
+     "id": "9d8c612ee5ad",
+     "frames": 1200,
+     "ate": 2.39,
+     "sim3": 1.2
+    },
+    {
+     "id": "d6337f1033b1",
+     "frames": 1200,
+     "ate": 3.16,
+     "sim3": 0.965
+    },
+    {
+     "id": "9affc13d7522",
+     "frames": 1200,
+     "ate": 2.23,
+     "sim3": 1.14
+    },
+    {
+     "id": "bffcea9dd795",
+     "frames": 1200,
+     "ate": 4.34,
+     "sim3": 1.99
+    },
+    {
+     "id": "3cc7fd3d0bae",
+     "frames": 1200,
+     "ate": 10.6,
+     "sim3": 2.88
+    },
+    {
+     "id": "f794e77752be",
+     "frames": 1200,
+     "ate": 2.24,
+     "sim3": 0.933
+    },
+    {
+     "id": "7519dd967783",
+     "frames": 1200,
+     "ate": 2.06,
+     "sim3": 1.14
+    },
+    {
+     "id": "e5cc48d7b6d8",
+     "frames": 1200,
+     "ate": 2.9,
+     "sim3": 1.45
+    },
+    {
+     "id": "293ef2a9a0d0",
+     "frames": 1200,
+     "ate": 2.52,
+     "sim3": 1.73
+    },
+    {
+     "id": "5672eb24b81b",
+     "frames": 1200,
+     "ate": 3.73,
+     "sim3": 2.1
+    },
+    {
+     "id": "f141220807fd",
+     "frames": 1200,
+     "ate": 8.49,
+     "sim3": 2.84
+    },
+    {
+     "id": "72bef50e78e6",
+     "frames": 1200,
+     "ate": 9.77,
+     "sim3": 5
+    },
+    {
+     "id": "c31ed49113cd",
+     "frames": 1200,
+     "ate": 7.88,
+     "sim3": 2.62
+    },
+    {
+     "id": "34c68d36d10c",
+     "frames": 1200,
+     "ate": 6.19,
+     "sim3": 3.39
+    },
+    {
+     "id": "6fd93fa326fd",
+     "frames": 1200,
+     "ate": 4.86,
+     "sim3": 2.78
+    },
+    {
+     "id": "dc4e9bfa15c8",
+     "frames": 1200,
+     "ate": 2.58,
+     "sim3": 2.05
+    },
+    {
+     "id": "616b85ed75c0",
+     "frames": 1200,
+     "ate": 6.43,
+     "sim3": 2.54
+    },
+    {
+     "id": "4fb55ea93a6f",
+     "frames": 1200,
+     "ate": 6.13,
+     "sim3": 4.35
+    },
+    {
+     "id": "9f250c4f6691",
+     "frames": 1200,
+     "ate": 3.62,
+     "sim3": 2.09
+    },
+    {
+     "id": "1411ebe11cf3",
+     "frames": 1200,
+     "ate": 2.54,
+     "sim3": 1.44
+    },
+    {
+     "id": "ea5ede02321a",
+     "frames": 1200,
+     "ate": 5.53,
+     "sim3": 2.19
+    },
+    {
+     "id": "c1ed16575eb1",
+     "frames": 2400,
+     "ate": 2.76,
+     "sim3": 1.45
+    },
+    {
+     "id": "643e06e55697",
+     "frames": 1170,
+     "ate": 2.31,
+     "sim3": 0.973
+    },
+    {
+     "id": "63a6a3a88438",
+     "frames": 1397,
+     "ate": 0.861,
+     "sim3": 0.706
+    },
+    {
+     "id": "d8185ac0c0f5",
+     "frames": 802,
+     "ate": 0.651,
+     "sim3": 0.254
+    },
+    {
+     "id": "972dd79cdbde",
+     "frames": 2332,
+     "ate": 3.14,
+     "sim3": 1.36
+    },
+    {
+     "id": "76459b2ce17c",
+     "frames": 579,
+     "ate": 1.87,
+     "sim3": 0.841
+    },
+    {
+     "id": "f5eff481b5ba",
+     "frames": 968,
+     "ate": 1.86,
+     "sim3": 0.96
+    },
+    {
+     "id": "63e61fd00b55",
+     "frames": 783,
+     "ate": 1.03,
+     "sim3": 0.593
+    },
+    {
+     "id": "a67f06c49ce5",
+     "frames": 1314,
+     "ate": 2.57,
+     "sim3": 1.06
+    },
+    {
+     "id": "f3a210454d22",
+     "frames": 2400,
+     "ate": 3.85,
+     "sim3": 1.43
+    },
+    {
+     "id": "2f96c3fdabb9",
+     "frames": 531,
+     "ate": 0.569,
+     "sim3": 0.503
+    },
+    {
+     "id": "e58c71f3b54d",
+     "frames": 682,
+     "ate": 0.896,
+     "sim3": 0.483
+    },
+    {
+     "id": "5d60522bd2c4",
+     "frames": 590,
+     "ate": 1.28,
+     "sim3": 0.375
+    }
+   ]
   }
  ],
  "frontier_others": [
@@ -124,5 +364,5 @@
    "fuel_max": 230100
   }
  },
- "remaining_submissions": "3 in total; stage 3 closes 2026-12-06 23:59 (America/Los_Angeles)"
+ "remaining_submissions": "2 left (1 used on 2026-12-06); stage 3 closes 2026-12-06 23:59 (America/Los_Angeles)"
 }

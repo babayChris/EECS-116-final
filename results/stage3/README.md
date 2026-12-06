@@ -222,6 +222,57 @@ scenes are about 75% of the synthetic error.
 - Not useful here: learned IMU-only odometry (IMO/Ex-IMO need thrust inputs), learned monocular depth (millions of fuel
   per frame), microcontroller VIO systems (hardware optical flow or LED markers).
 
+## Dec 6 (night): scene-scale state (`P_SCALE_STATE`)
+
+Analysis first (host, recorded filter states: `scripts/record_states.py`, `scripts/scale_fit_offline.py`):
+- The long-window inertial scale fit is **negative**: fitted end velocity is worse than the filter's (s3 0.48 vs 0.36 m/s
+  RMSE, x3 1.54 vs 1.34). With true positions + true rotation/gravity it works (0.10-0.29 m/s); the filter's ~1 deg tilt
+  error leaks about as much acceleration as the flights have, as on Nov 14.
+- Room error is velocity noise, not bias (slope of v_est on v_true 1.02, path 1.6x too long). x3 velocity is biased low
+  (slope 0.66): the depth prior is too close. Yaw drift (15-70 deg, the yaw-axis gyro bias is not estimated) barely moves
+  ATE: true bias + frozen bias gives rotation 1-4 deg but the same ATE (`GYRO_DEBIAS=1` in `host_native.py`).
+
+`P_SCALE_STATE=1`: lambda = log depth scale in the EKF state (index 18); each feature's inverse-depth prior is
+rho0 e^-lambda with std sigma0 e^-lambda, its rows get the column -rho_prior u. lambda separates scenes clearly
+(rooms -0.35..+0.3, the same flights x3 +0.5..+1.55). On gentle flights (public set, ~0.1-0.2 m/s^2) lambda wanders
+and inflates the path, so `P_SCALE_EXC=0.3` lets lambda learn only while the smoothed acceleration RMS (EMA 3 s)
+exceeds 0.3 m/s^2 (public 0.15-0.27, s3 0.42-0.63, x3 1.2-1.8). Options that hurt: `P_SCALE_RES=1` (prior residual
+term), `P_SCALE_VP=1`, `P_SCALE_PRED=1` (no gain), walk 0.1, `P_SCALE_LO=0`.
+
+Host screen on the m_d (`ekf_sliced`) base (`BASE=work/md_base.txt bash scripts/scale_screen.sh ...`; sums of set means):
+
+| Build | rooms (s3, s3 crops x2, s3t, agc, public) | big (x3, x2, x5, public x3) |
+|---|---:|---:|
+| m_d | 10.23 | 29.56 (x5 11.46, pub3 9.03) |
+| + `P_SCALE_STATE=1 P_SCALE_SIG0=0.5 P_SCALE_WALK=0.05 P_SCALE_RES=0 P_SCALE_EXC=0.3` (`md_sc5g3`) | 10.21 | 25.52 (x5 9.99, pub3 6.97) |
+| same, gate 0.4 | 9.61 | 27.39 |
+| ungated (sigma0 0.5) | 11.94 (public 4.40) | 26.81 |
+
+Sandbox (local): `md_sc5g3` s3 2.21 / s3t 1.06 / agc 0.32 m, peak 0.20 M (m_d rebuilt: 2.06 / 0.93 / 0.30, 0.20 M;
+fuel traces +3-9k at the peak). sha256 `a116d4e032a2...` (`bash scripts/build_ekf_variant.sh md_sc5g3 $(cat
+work/md_base.txt) P_SCALE_STATE=1 P_SCALE_SIG0=0.5 P_SCALE_WALK=0.05 P_SCALE_RES=0 P_SCALE_EXC=0.3`).
+
+Lower-fuel bases (host screen sums rooms / big; sandbox s3 / s3t / agc and local peak fuel):
+
+| Build | host rooms | host big | sandbox s3 | s3t | agc | peak |
+|---|---:|---:|---:|---:|---:|---:|
+| k3e9 | 10.23 | 28.97 | 1.75 | 1.43 | 0.40 | 176.9k |
+| `k3e9_sc5g3` = k3e9 + the same scale options | 9.42 | 26.16 | 1.62 | 1.60 | 0.40 | 181.0k |
+| y8 | 10.39 | 29.84 | 2.20 | 0.88 | 0.54 | 171.6k |
+| `y8_sc5g3` | 10.92 | 27.41 | 2.39 | 0.93 | 0.53 | 181.7k |
+| m_d (rebuilt) | 10.23 | 29.56 | 2.06 | 0.93 | 0.30 | 196.6k |
+| `md_sc5g3` | 10.21 | 25.52 | 2.21 | 1.06 | 0.32 | 204.1k |
+
+sha256: `k3e9_sc5g3` 901d3ebc70b4..., `md_sc5g3` a116d4e032a2..., `y8_sc5g3` b557eaa59749.... Server fuel has been
+1.10-1.17x local, so `k3e9_sc5g3` should land near 200k and `md_sc5g3` near 235-240k. `y8_sc5g3` is dominated by
+`k3e9_sc5g3` locally (its peak rose by 10k).
+
+**Server (Dec 6, 2:32 am): `k3e9_sc5g3` ("k3e9-scalestate-g0.3") 3.65 m / 202.3k**, Sim(3) 1.68 m, median 2.9 m,
+velocity RMSE 0.49 m/s; server tag "Best solution", claimed area 0.159%. Against k3e9 (4.33 m / 195k) that is
+-0.68 m for +7k fuel. Split: first 24 episodes (synthetic, 1200 frames) 4.65 m, last 13 (real) 1.82 m. The worst
+episodes are still synthetic (3cc7fd3d0bae 10.6, 72bef50e78e6 9.77, f141220807fd 8.49, c31ed49113cd 7.88 m).
+Per-episode numbers: `server.json`. The user judged it a modest change and asked for a fresh approach (next branch).
+
 ## Next steps
 
 - Long-window inertial scale fit (above): offline check, then C++ in `native/vio_ekf` behind a `P_*` option.

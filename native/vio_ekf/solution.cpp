@@ -105,7 +105,14 @@ static unsigned long long prof_acc[8], prof_t0;
 
 namespace {
 
-constexpr int NI = 18;                        // IMU part of the error state
+constexpr int NI = 18 + (P_SCALE_STATE ? 1 : 0);  // IMU part of the error state (+ lambda, P_SCALE_STATE)
+#ifdef __wasm__
+constexpr bool IS_WASM = true;
+#else
+constexpr bool IS_WASM = false;   // host: diagnostics always computed
+#endif
+constexpr int LAM = 18;                       // lambda's index (P_SCALE_STATE)
+constexpr int HW = 6 * (P_CLONES + 1) + (P_SCALE_STATE ? 1 : 0);  // row width: clone columns (+ lambda)
 constexpr int NMAX = NI + 3 * P_SLAM + 6 * (P_CLONES + 1); // full error state: IMU, SLAM points, clones (+1 while a split update is pending)
 constexpr int W0 = 320, H0 = 240;
 constexpr int GW = W0 / P_DS, GH = H0 / P_DS; // gray image size
@@ -419,6 +426,8 @@ struct Estimator {
     double t_last = 0;
     V3 w_last{0, 0, 0};
     double depth_est = P_PRED_DEPTH;
+    double lam = 0;   // P_SCALE_STATE: log depth scale
+    double acc_ema = 0; V3 acc_sm{0, 0, 0};   // P_SCALE_EXC: EMA of the squared (smoothed) acceleration estimate
     double log_depth = std::log(P_DEPTH_PRIOR);  // running mean log-depth of well-triangulated points (adaptive prior)
     // diagnostics
     int st_slam_init = 0, st_slam_upd = 0, st_reopen = 0, reject_run = 0;
@@ -511,6 +520,11 @@ struct Estimator {
                     p = p + v * Tf + (Rf + g * Tf) * (0.5 * Tf);
                     v = v + Rf + g * Tf;
                     R = R * expso3(ws);
+                    if (P_SCALE_EXC > 0 || !IS_WASM) {   // smoothed acceleration (0.5 s), then EMA of its square
+                        const V3 a = Rf * (1.0 / Tf) + g;
+                        acc_sm = acc_sm + (a - acc_sm) * std::min(1.0, Tf / 0.5);
+                        acc_ema += std::min(1.0, Tf / P_SCALE_TAU) * (dot(acc_sm, acc_sm) - acc_ema);
+                    }
                 }
             } else
             for (int i = 0; i < count; i++) {
@@ -631,6 +645,7 @@ struct Estimator {
             P[9 + i][9 + i] += P_GYRO_WALK * P_GYRO_WALK * T;
             P[12 + i][12 + i] += P_ACC_WALK * P_ACC_WALK * T;
         }
+        if (P_SCALE_STATE) P[LAM][LAM] += P_SCALE_WALK * P_SCALE_WALK * T;
     }
 
     // ---------------------------------------------------------------- clones
@@ -762,10 +777,12 @@ struct Estimator {
         }
         double rho_prior = 1.0 / P_DEPTH_PRIOR, sig_prior = P_RHO_SIGMA;
         if (P_ADAPT_DEPTH) { rho_prior = std::exp(-log_depth); sig_prior = P_RHO_REL * rho_prior; }
+        bool global_prior = true;
+        if (P_SCALE_STATE) { const double e = std::exp(-lam); rho_prior *= e; sig_prior *= e; }
         if (P_CARRY_DEPTH && f.has_pw) {
             const V3 Pa = Rwc[0].t() * (f.pw - pwc[0]);
             if (Pa.z > 0.1) {
-                rho_prior = 1.0 / Pa.z;
+                rho_prior = 1.0 / Pa.z; global_prior = false;
                 sig_prior = std::max((double)P_RHO_SIGMA_MIN, std::min((double)P_RHO_SIGMA, f.sig_rho * P_CARRY_INFLATE));
             }
         }
@@ -839,17 +856,17 @@ struct Estimator {
         }
         if (std::sqrt(cost / n) > P_MAX_REPROJ_PX) return false;
         Pw = Rwc[0] * (V3{al, be, 1} * (1.0 / rho)) + pwc[0];
-        if (abr) { abr[0] = al; abr[1] = be; abr[2] = rho; abr[3] = sn * std::sqrt(h22inv); abr[4] = sig_prior; *Ranchor = Rwc[0]; }
+        if (abr) { abr[0] = al; abr[1] = be; abr[2] = rho; abr[3] = sn * std::sqrt(h22inv); abr[4] = sig_prior; abr[5] = global_prior ? rho_prior : 0; *Ranchor = Rwc[0]; }
         return true;
     }
 
     // rows of the stacked, null-space projected update
-    double Hs[MAX_ROWS][6 * (P_CLONES + 1)];  // over the clone columns only (MSCKF rows do not involve the IMU state)
+    double Hs[MAX_ROWS][HW];  // over the clone columns only (MSCKF rows do not involve the IMU state)
     double rs[MAX_ROWS];
 
     // builds a feature's projected rows into Hs/rs starting at `row`; returns the number of rows (0 if rejected)
     int feature_rows(Feature& f, int row, bool want_slam = false) {
-        V3 Pw; double abr[5]; M3 Ra;
+        V3 Pw; double abr[6] = {0, 0, 0, 0, 0, 0}; M3 Ra;
         st_cand++;
         bool slam_mode = false;
         // well-observed points need no depth prior: project the whole point out (classic MSCKF); poorly observed ones
@@ -953,6 +970,12 @@ struct Estimator {
             Hf[i][2] = Hf[npro + i][2];
             r[i] = r[npro + i];
         }
+        double hl[2 * MAX_OBS] = {};   // lambda column (P_SCALE_STATE)
+        const bool use_lam = P_SCALE_STATE && npro == 2 && abr[5] > 0 && (P_SCALE_EXC <= 0 || acc_ema > P_SCALE_EXC * P_SCALE_EXC);
+        if (use_lam) for (int i = 0; i < mr; i++) {
+            hl[i] = -abr[5] * Hf[i][2];
+            if (P_SCALE_RES) r[i] -= Hf[i][2] * (abr[5] - abr[2]);
+        }
         if (npro == 2) {
             // the depth prior's uncertainty along the projected rho column u: R = sig^2 (I + c u u^T); whiten with
             // W = I + (1/sqrt(1 + c |u|^2) - 1) u u^T / |u|^2
@@ -967,6 +990,7 @@ struct Estimator {
                 }
                 double d = 0; for (int i = 0; i < mr; i++) d += Hf[i][2] * r[i];
                 d *= kw; for (int i = 0; i < mr; i++) r[i] += d * Hf[i][2];
+                if (use_lam) { double dl = 0; for (int i = 0; i < mr; i++) dl += Hf[i][2] * hl[i]; dl *= kw; for (int i = 0; i < mr; i++) hl[i] += dl * Hf[i][2]; }
             }
         }
         double r2 = 0;
@@ -988,7 +1012,7 @@ struct Estimator {
             }
             double S[2 * MAX_OBS][2 * MAX_OBS];
             for (int i = 0; i < mr; i++)
-                for (int j = 0; j < mr; j++) S[i][j] = dotd(HP[i], Hx[j], nc) + (i == j ? sig * sig : 0);
+                for (int j = 0; j < mr; j++) S[i][j] = dotd(HP[i], Hx[j], nc) + (i == j ? sig * sig : 0) + (use_lam ? hl[i] * hl[j] * (double)P[LAM][LAM] : 0);
             // Cholesky solve
             double L[2 * MAX_OBS][2 * MAX_OBS] = {};
             for (int i = 0; i < mr; i++)
@@ -1060,8 +1084,9 @@ struct Estimator {
         }
         f.has_pw = true; f.pw = Pw; f.sig_rho = abr[3];
         for (int i = 0; i < mr; i++) {
-            for (int c = 0; c < 6 * (P_CLONES + 1); c++) Hs[row + i][c] = 0;
+            for (int c = 0; c < HW; c++) Hs[row + i][c] = 0;
             for (int c = 0; c < nc; c++) Hs[row + i][6 * slot[c / 6] + c % 6] += Hx[i][c];
+            if (P_SCALE_STATE) Hs[row + i][HW - 1] = hl[i];
             rs[row + i] = r[i];
         }
         return mr;
@@ -1082,6 +1107,10 @@ struct Estimator {
         ba = ba + V3{dx[12], dx[13], dx[14]};
         g = g + V3{dx[15], dx[16], dx[17]};
         g = g * (GRAVITY / norm(g));
+        if (P_SCALE_STATE) {
+            lam = std::max((double)P_SCALE_LO, std::min((double)P_SCALE_MAX, lam + dx[LAM]));
+            if (P_SCALE_PRED) depth_est = P_PRED_DEPTH * std::exp(lam);
+        }
         for (int k = 0; k < nslam; k++) slam_p[k] = slam_p[k] + V3{dx[NI + 3 * k], dx[NI + 3 * k + 1], dx[NI + 3 * k + 2]};
         for (int k = 0; k < nclones; k++) {
             const double* d = dx + C0() + 6 * k;
@@ -1098,7 +1127,7 @@ struct Estimator {
         // compress when there are more rows than clone columns (Householder QR of [H | r])
         if (m > nc) {
             static double u[MAX_ROWS];
-            double d[6 * (P_CLONES + 1)];
+            double d[HW];
             for (int j = 0; j < nc; j++) {
                 double s = 0;
                 for (int i = j; i < m; i++) s += Hs[i][j] * Hs[i][j];
@@ -1132,13 +1161,14 @@ struct Estimator {
         const double sig = P_SIGMA_PX / (fx * P_DS);
         constexpr int MR = MAX_ROWS > NMAX ? MAX_ROWS : NMAX;
         static preal PHt[NMAX][MR];
-        static preal Hf[MR][6 * (P_CLONES + 1)];
+        static preal Hf[MR][HW];
         static double S[MR][MR];
         static preal Lf[MR][MR];
-        for (int j = 0; j < m; j++) for (int k = 0; k < nc; k++) Hf[j][k] = (preal)Hs[j][k];
+        for (int j = 0; j < m; j++) for (int k = 0; k < nc + (P_SCALE_STATE ? 1 : 0); k++) Hf[j][k] = (preal)Hs[j][k];
         for (int i = 0; i < n; i++) {
             const preal* Pi = &P[i][C0()];
             if (!(P_EKF_SKIP & 1)) for (int j = 0; j < m; j++) PHt[i][j] = dotx(Pi, Hf[j], nc);
+            if (P_SCALE_STATE) for (int j = 0; j < m; j++) PHt[i][j] += P[i][LAM] * Hf[j][nc];
         }
         {
             static preal Sf[MR][MR];
@@ -1146,6 +1176,7 @@ struct Estimator {
                 preal* Si = Sf[i];
                 for (int j = 0; j < m; j++) Si[j] = 0;
                 if (!(P_EKF_SKIP & 2)) for (int k = 0; k < nc; k++) axpyx(Si, PHt[C0() + k], Hf[i][k], m);
+                if (P_SCALE_STATE) axpyx(Si, PHt[LAM], Hf[i][nc], m);
             }
             for (int i = 0; i < m; i++) for (int j = 0; j <= i; j++) S[i][j] = 0.5 * ((double)Sf[i][j] + (double)Sf[j][i]) + (i == j ? sig * sig : 0);
         }
@@ -1428,7 +1459,8 @@ struct Estimator {
         if (rows == 0) return;
         const int nc = 6 * nclones;
         st_last_rows = rows; st_last_ni = count;
-        PROF_BEGIN(); rows = compress_rows(rows, nc); PROF_END(7);
+        if (P_SCALE_STATE && nc != HW - 1) for (int i = 0; i < rows; i++) { Hs[i][nc] = Hs[i][HW - 1]; Hs[i][HW - 1] = 0; }  // lambda column right after the clones
+        PROF_BEGIN(); rows = compress_rows(rows, nc + (P_SCALE_STATE ? 1 : 0)); PROF_END(7);
         if (apply) { PROF_BEGIN(); ekf_update(rows, nc); PROF_END(4); }
         else { pending_m = rows; pending_nc = nc; }
     }
@@ -1621,6 +1653,7 @@ struct Estimator {
             P[9 + a][9 + a] = P_INIT_BG * P_INIT_BG;
             P[12 + a][12 + a] = P_INIT_BA * P_INIT_BA;
         }
+        if (P_SCALE_STATE) P[LAM][LAM] = P_SCALE_SIG0 * P_SCALE_SIG0;
         add_clone();
         record_obs();
     }
@@ -1695,7 +1728,7 @@ struct Estimator {
             int nalive_now = 0;
             for (int k = 0; k < nfeats; k++) nalive_now += feats[k].alive && feats[k].slam < 0;
             starved = nalive_now < P_STARVE_FEATS ? starved + 1 : 0;
-            const double vp_base = starved >= P_STARVE_FRAMES ? P_VPRIOR_STARVED : P_VPRIOR_SIGMA;
+            const double vp_base = (starved >= P_STARVE_FRAMES ? P_VPRIOR_STARVED : P_VPRIOR_SIGMA) * (P_SCALE_STATE && P_SCALE_VP ? std::exp(lam) : 1.0);
             const double vp_sigma = (P_BALANCE && P_SPLIT ? vp_base / std::sqrt((double)P_CLONE_EVERY) : vp_base) / std::sqrt((double)P_VPRIOR_EVERY);
             const bool vp_turn = P_VPRIOR_EVERY == 1 || frame % (P_CLONE_EVERY * P_VPRIOR_EVERY) == P_VPRIOR_PHASE;
             twice(4, [&] { velocity_prior(vp_sigma); });
@@ -1927,6 +1960,7 @@ struct Estimator {
             P[9 + i][9 + i] = P_INIT_BG * P_INIT_BG;
             P[12 + i][12 + i] = P_INIT_BA * P_INIT_BA;
         }
+        if (P_SCALE_STATE) P[LAM][LAM] = P_SCALE_SIG0 * P_SCALE_SIG0;
         add_clone();
     }
 
@@ -1945,6 +1979,7 @@ struct Estimator {
             P[9 + i][9 + i] = P_INIT_BG * P_INIT_BG;
             P[12 + i][12 + i] = P_INIT_BA * P_INIT_BA;
         }
+        if (P_SCALE_STATE) P[LAM][LAM] = P_SCALE_SIG0 * P_SCALE_SIG0;
     }
 
     void write_output(double* out) const {
@@ -2069,6 +2104,14 @@ int32_t debug_prof(double* o) {
 #ifdef P_PROF
     for (int i = 0; i < 8; i++) { o[i] = (double)prof_acc[i]; prof_acc[i] = 0; }
 #endif
+    return 0;
+}
+int32_t debug_pose(double* o) {  // host: R (row-major, IMU -> world = IMU-0), p, v, g, ba, bg, lambda, std(lambda)
+    Estimator& e = *estimator;
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) o[3 * i + j] = e.R.m[i][j];
+    const V3 xs[5] = {e.p, e.v, e.g, e.ba, e.bg};
+    for (int k = 0; k < 5; k++) { o[9 + 3 * k] = xs[k].x; o[10 + 3 * k] = xs[k].y; o[11 + 3 * k] = xs[k].z; }
+    o[24] = e.lam; o[25] = P_SCALE_STATE ? std::sqrt((double)P[LAM][LAM]) : 0; o[26] = std::sqrt(e.acc_ema);
     return 0;
 }
 int32_t debug_state(double* o) {

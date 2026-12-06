@@ -309,3 +309,37 @@
 #ifndef P_COV_DEFER
 #define P_COV_DEFER 0       // P_PHI_FRAME: covariance propagated only at clone frames, over the accumulated interval
 #endif
+
+// ---- global scene-scale state (Dec 6): lambda = log of the depth scale, in the EKF state (index 18). Every feature's
+// inverse-depth prior is rho0 e^-lambda with std sigma0 e^-lambda (the same prior shape in a scaled scene); its rows get the
+// column -rho_prior u (u = projected inverse-depth column), so IMU information on metric scale accumulates in lambda
+#ifndef P_SCALE_STATE
+#define P_SCALE_STATE 0
+#endif
+#ifndef P_SCALE_SIG0
+#define P_SCALE_SIG0 0.7    // initial std of lambda
+#endif
+#ifndef P_SCALE_WALK
+#define P_SCALE_WALK 0.0    // random walk of lambda (1/sqrt(s))
+#endif
+#ifndef P_SCALE_RES
+#define P_SCALE_RES 1       // rows use the prior residual: r - u (rho_prior - rho_hat)
+#endif
+#ifndef P_SCALE_VP
+#define P_SCALE_VP 0        // velocity prior std multiplied by e^lambda
+#endif
+#ifndef P_SCALE_PRED
+#define P_SCALE_PRED 0      // tracking prediction depth multiplied by e^lambda
+#endif
+#ifndef P_SCALE_MAX
+#define P_SCALE_MAX 2.5     // |lambda| clamp
+#endif
+#ifndef P_SCALE_LO
+#define P_SCALE_LO (-P_SCALE_MAX)  // lower clamp of lambda (0: the depth prior can only grow)
+#endif
+#ifndef P_SCALE_EXC
+#define P_SCALE_EXC 0.0     // m/s^2: lambda learns only while the RMS acceleration (EMA, P_SCALE_TAU) exceeds this (0 = always)
+#endif
+#ifndef P_SCALE_TAU
+#define P_SCALE_TAU 3.0     // s: time constant of the acceleration EMA
+#endif
