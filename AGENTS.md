@@ -222,6 +222,47 @@ Sim(3) ATE is only a diagnostic now, so the step length must be in metres. Recor
 - Not merged into `main`: `qr/1115-screening`, `victor/learned-speed` (superseded), and Christopher's unpushed
   attempt (not to be merged, per Christopher).
 
+## Update, November 30, 2026: stage 3 visual-inertial EKF (`native/vio_ekf/`), milestone M1
+
+Uncommitted work. viobench submodule checked out at upstream 97a993a (newer than the recorded pin). Records:
+`results/vio_ekf/m1.json` (gate) and `results/vio_ekf/ablation.json` (paired comparisons; `scripts/ablate.py`).
+Harness: `scripts/eval_vio.sh <build> <dev|devmove|dev2|test|public|heldout>`, `scripts/vio_report.py`,
+`scripts/area.py` (server area formula with the stage 2 stand-in baselines), `scripts/crop_episode.py` (moving-start
+episodes: drop the first 15 s), `scripts/err_profile.py`, `scripts/speed_ratio.py`, `scripts/record_milestone.py`.
+Sets: dev = 10 agile-proxy training episodes, devmove = 8 of them cropped by 15 s (same scenes), test = the 18
+agile test episodes (`outputs/nov30/agile_eps.txt`, gate runs only).
+
+`vio_ekf` (derived from `native/msckf_lite`): body-0 world with a 2-DOF gravity-direction state (17 error states),
+clone window, MSCKF null-space updates. Every feature is a `P_*` flag, off by default. Best build `g1` =
+`P_SIM_NOISE P_INVDEPTH (P_RHO_SIGMA=100) P_PIX_SIGMA=1.5 P_MOVING_INIT P_VI_INIT=12 P_SPARSE_CHI2 P_VEL_PSEUDO=0.5/10
+frames with P_SPEED_MODEL=3`.
+
+| Mean unaligned ATE | dev | devmove | test | public | peak fuel |
+|---|---:|---:|---:|---:|---:|
+| `a3` (step integrator) | 1.512 m | 3.759 m | 2.060 m | 2.933 m | 2.47 M |
+| `g1` | 1.198 m | 1.425 m | 1.867 m | 3.308 m | 5.2-5.6 M |
+
+- Moving starts matter: rest calibration of the gyro bias in the first 0.5 s fails when the episode starts in
+  motion (a3 rotation RMSE 1.43 rad on devmove). `P_MOVING_INIT` (start at frame 0, no rest assumption) plus
+  `P_VI_INIT` (closed-form start velocity and gravity after 12 frames) remove the runaways.
+- Without a speed anchor the filter runs away on low-excitation flights (public 11-17 m); `P_VEL_PSEUDO` bounds it.
+- M1 gate failed on fuel only (target < 3 M): the dense double updates in Eigen run without SIMD in WASM. A float
+  variant (`P_FAST_UPDATE`) was unstable. Test is not resolved against a3 and the test area is equal to a3's.
+- Not proposed for upload.
+
+## Update, December 6, 2026: viobench moved to upstream 8d9cb8a
+
+- Submodule checked out at upstream `8d9cb8a` (Dec 2; was 97a993a). Not committed in the parent yet. Benchmark-relevant
+  change: new episode sets `private_stage3_real` (`private_stage3` + 13 real-world flights recorded Dec 2) and
+  `private_stage3_real_only`. Like the other private sets these are not downloadable. Everything else is server
+  admin/UI work (wasm download, worker backlog, conta shards) and `conta>=0.0.10` (installed 0.0.11 in `.venv-vio`).
+  `hyperdrone` remains pinned at 0.1.10. No estimator, ABI, scorer or runtime changes; earlier results stand.
+- Real-world flights suggest a sim-to-real stage 3 evaluation; nothing here has been tested on real data.
+- Dec 7 re-run at 8d9cb8a (`g1`, `a3`, `r4_clamp` on public and the 18 agile test episodes; local reports in
+  `outputs/dec07/`): every metric identical to the earlier runs (e.g. `g1` 3.308 m public / 1.867 m test).
+- Teammate branches on GitHub not merged here: `origin/victor/stage3` (EKF scale state, server 3.65 m / 202 k fuel)
+  and `origin/victor/stage3-fresh` (IMU-only heading build, ~700 fuel/frame).
+
 ## Not completed or not known
 
 - The stage 2 private episodes and their generator are not available; all tuning used the gentler public flights.
