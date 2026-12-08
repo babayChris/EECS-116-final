@@ -38,7 +38,7 @@ Ideas taken from the class's stage 2 presentations (`https://docs.google.com/pre
 | Feature carry: a corner keeps its depth after its keyframe leaves the window | Team 5 | SLAM points (`P_SLAM`) |
 | IMU noise model must match the simulated sensor (gyro ~30x, accel ~10x EuRoC) | Team 2 (Bayesically Lost) | noise densities measured from a public hover |
 | Watchdog that recovers from filter blow-ups; budget governor | Team 8 (Avengers) | `P_WATCHDOG`, update caps |
-| Every stage 2 flight starts in motion; generate stage-2-like training/test flights | Teams 4, 5, 8 | `scripts/make_stage3_episodes.py` |
+| Every stage 2 flight starts in motion | Teams 4, 5, 8 | in-motion test crops (our own flight generation predates this: the stage 2 agile proxy) |
 
 Not taken (different strategies, would be new work): learned velocity networks (Teams 4, 7, 8, 10), sliding-window
 optimization with marginalization (Teams 5, 9), structural lines (Team 8), a probe submission that reads hidden-flight
@@ -372,6 +372,9 @@ Sandbox (s3 / s3t / agc, local peak): `k3e9_sc5g3` 1.63 / 1.60 / 0.40 m, 181k; *
 Last-upload arithmetic: the current score (0.159%) is matched at about 164k (server estimate for `sc_w120`, 1.12x
 local as for `k3e9_sc5g3`) by a mean ATE of about 4.06 m. The host screens suggest +8-11% error, i.e. 3.9-4.05 m: a
 coin flip with a small upside (about 0.177% at 3.9 m). A miss costs nothing (score = best single submission).
+
+**Server: `sc_w120` 4.67 m / 171.8k** (server fuel 1.17x local), above break-even. Stage 3 closed with `k3e9_sc5g3`
+(3.65 m / 202.3k, 0.159%) as the final score. Presentation: the team's stage 3 Google Slides deck (9 slides).
 
 ## Next steps (Dec 6 morning: 2 submissions left)
 

@@ -406,3 +406,14 @@ The prior discussion used a targeted literature scan, not a systematic review. T
 - Last-upload candidate: `work/ekf/sc_w120.wasm` (k3e9_sc5g3 + lazy covariance + budget 120; 147k local, about 164k
   server expected; break-even about 4.06 m; host screens suggest 3.9-4.05 m). Details: `results/stage3/README.md`,
   section "Dec 6 (afternoon)". Accuracy options on the scale state are all within noise of the current build.
+
+## Update, December 7, 2026: stage 3 closed, merged into `main`
+
+- Last upload `sc_w120` scored 4.67 m / 171.8k (server fuel 1.17x local), above break-even. **Final stage 3 score:
+  `k3e9_sc5g3`, 3.65 m / 202.3k, 0.159% of the area.** No submissions remain; the project's server stages are over.
+- `victor/stage3` and `victor/stage3-fresh` were merged into `main` and pushed to the team and class repositories.
+  The final build's full parameter list (previously only in the ignored `work/k3e9sc_base.txt`) is now in `README.md`;
+  rebuilding it at the merge commit gives the submitted sha256 `901d3ebc70b4...` byte-identical.
+- Presentation: the team's stage 3 Google Slides deck (9 slides, credits to other teams' stage 2 ideas on slides 3, 4
+  and 8). Correction: our own flight generation dates from stage 2 (the agile proxy), not from other teams' slides; the
+  attribution table in `results/stage3/README.md` was fixed accordingly.

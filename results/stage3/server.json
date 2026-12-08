@@ -521,6 +521,16 @@
      "sim3": 2.17
     }
    ]
+  },
+  {
+   "label": "sc_w120",
+   "build": "k3e9_sc5g3 + P_COV_LAZY=1 P_COV_EVERY=8 P_COV_PHASE=3 P_VP_LATE=2 P_BUDGET=120",
+   "sha256_prefix": "4207698e60a9dda0",
+   "ate_mean": 4.67,
+   "fuel_max": 171800,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-06 afternoon",
+   "note": "Above the ~4.06 m break-even; k3e9_sc5g3 (3.65 m / 202.3k, 0.159%) stays the final stage 3 score. Server fuel 1.17x local (147k)."
   }
  ],
  "frontier_others": [
@@ -567,5 +577,5 @@
    "fuel_max": 230100
   }
  },
- "remaining_submissions": "1 left (Dec 6, closes 23:59 PT)"
+ "remaining_submissions": "0 (stage 3 closed; final score k3e9_sc5g3)"
 }
