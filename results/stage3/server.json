@@ -1,0 +1,581 @@
+{
+ "note": "Stage 3 server results (private_stage3, 24 episodes, mean unaligned ATE, max fuel per frame), as reported by the user on Nov 26, 2026. Frontier points of other teams/baselines as listed on the server that day. Dec 5-6: the TA added 13 real-world episodes to the evaluation set (37 episodes: 24 synthetic + 13 real; real camera FoV at the low end of the synthetic range); every submission was re-scored, e.g. m_d 4.76 -> 3.9 m. Nov 26 numbers above are on the old 24-episode set.",
+ "submissions": [
+  {
+   "label": "ekf_main",
+   "build": "scripts/build_stage3.sh ekf_main",
+   "ate_mean": 3.08,
+   "sim3_ate_mean": 1.31,
+   "ate_median": 2.88,
+   "velocity_rmse": 0.405,
+   "fuel_max": 1100000,
+   "fuel_p95": 902400,
+   "per_episode_ate_server_order": [
+    0.403,
+    0.924,
+    3.78,
+    1.19,
+    0.601,
+    1.72,
+    1.66,
+    2.87,
+    2.33,
+    1.58,
+    0.796,
+    1.14,
+    4.6,
+    4.98,
+    5.77,
+    6.12,
+    3.2,
+    4.78,
+    1.31,
+    7.96,
+    4.25,
+    3.12,
+    2.89,
+    5.94
+   ],
+   "frontier": false
+  },
+  {
+   "label": "ekf_ultra",
+   "build": "scripts/build_stage3.sh ekf_ultra",
+   "ate_mean": 4.0,
+   "fuel_max": 460000,
+   "frontier": false
+  },
+  {
+   "label": "m_d",
+   "build": "scripts/build_stage3.sh ekf_sliced (byte-identical wasm, sha256 4dde2a9c00b74fb5ae0eafa908abc0e1a767d9c15bb733e40abe13ec9e2fb828)",
+   "ate_mean": 4.76,
+   "fuel_max": 230000,
+   "frontier": true
+  },
+  {
+   "label": "ekf-sliced 8feat margin1 lk2 (y4)",
+   "build": "build_ekf_variant.sh y4 $(cat work/y4_base.txt) (ekf_sliced + P_MARGIN=1 P_LK_ITERS=2)",
+   "ate_mean": 4.18,
+   "fuel_max": 201100,
+   "eval_set": "37 episodes (24 synthetic + 13 real)",
+   "submitted": "2026-12-05 23:51"
+  },
+  {
+   "label": "ekf-sliced margin1 lk2 tplkeep3 (k3e9)",
+   "build": "y4 + P_TPL_KEEP=3 P_TPL_ERR=0.9",
+   "sha256_prefix": "93bbb2dfd297",
+   "ate_mean": 4.33,
+   "fuel_max": 195300,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-05 23:58"
+  },
+  {
+   "label": "ekf-sliced 6feat margin1 lk2 (y8)",
+   "build": "y4 + P_MAX_FEAT=6 P_DETECT_BELOW=4",
+   "sha256_prefix": "6f16f35b35c8",
+   "ate_mean": 4.36,
+   "fuel_max": 179700,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-05 23:59",
+   "server_tag": "Best solution"
+  },
+  {
+   "label": "k3e9-scalestate-g0.3 (k3e9_sc5g3)",
+   "build": "k3e9 + P_SCALE_STATE=1 P_SCALE_SIG0=0.5 P_SCALE_WALK=0.05 P_SCALE_RES=0 P_SCALE_EXC=0.3",
+   "sha256": "901d3ebc70b474c655d054453f888f20aeaddd94719d85956ee657f1164d2b9 (truncated on the page)",
+   "ate_mean": 3.65,
+   "sim3_ate_mean": 1.68,
+   "rpe_rad": 0.0232,
+   "ate_median": 2.9,
+   "velocity_rmse": 0.493,
+   "fuel_max": 202300,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-06 02:32",
+   "server_tag": "Best solution, claimed area 0.159%",
+   "synthetic_mean_first24": 4.649,
+   "real_mean_last13": 1.819,
+   "per_episode": [
+    {
+     "id": "30755ac25f17",
+     "frames": 1200,
+     "ate": 3.37,
+     "sim3": 0.937
+    },
+    {
+     "id": "500bc1fdb426",
+     "frames": 1200,
+     "ate": 3.31,
+     "sim3": 1.83
+    },
+    {
+     "id": "92c12d5a6a04",
+     "frames": 1200,
+     "ate": 4.7,
+     "sim3": 1.58
+    },
+    {
+     "id": "9d8c612ee5ad",
+     "frames": 1200,
+     "ate": 2.39,
+     "sim3": 1.2
+    },
+    {
+     "id": "d6337f1033b1",
+     "frames": 1200,
+     "ate": 3.16,
+     "sim3": 0.965
+    },
+    {
+     "id": "9affc13d7522",
+     "frames": 1200,
+     "ate": 2.23,
+     "sim3": 1.14
+    },
+    {
+     "id": "bffcea9dd795",
+     "frames": 1200,
+     "ate": 4.34,
+     "sim3": 1.99
+    },
+    {
+     "id": "3cc7fd3d0bae",
+     "frames": 1200,
+     "ate": 10.6,
+     "sim3": 2.88
+    },
+    {
+     "id": "f794e77752be",
+     "frames": 1200,
+     "ate": 2.24,
+     "sim3": 0.933
+    },
+    {
+     "id": "7519dd967783",
+     "frames": 1200,
+     "ate": 2.06,
+     "sim3": 1.14
+    },
+    {
+     "id": "e5cc48d7b6d8",
+     "frames": 1200,
+     "ate": 2.9,
+     "sim3": 1.45
+    },
+    {
+     "id": "293ef2a9a0d0",
+     "frames": 1200,
+     "ate": 2.52,
+     "sim3": 1.73
+    },
+    {
+     "id": "5672eb24b81b",
+     "frames": 1200,
+     "ate": 3.73,
+     "sim3": 2.1
+    },
+    {
+     "id": "f141220807fd",
+     "frames": 1200,
+     "ate": 8.49,
+     "sim3": 2.84
+    },
+    {
+     "id": "72bef50e78e6",
+     "frames": 1200,
+     "ate": 9.77,
+     "sim3": 5
+    },
+    {
+     "id": "c31ed49113cd",
+     "frames": 1200,
+     "ate": 7.88,
+     "sim3": 2.62
+    },
+    {
+     "id": "34c68d36d10c",
+     "frames": 1200,
+     "ate": 6.19,
+     "sim3": 3.39
+    },
+    {
+     "id": "6fd93fa326fd",
+     "frames": 1200,
+     "ate": 4.86,
+     "sim3": 2.78
+    },
+    {
+     "id": "dc4e9bfa15c8",
+     "frames": 1200,
+     "ate": 2.58,
+     "sim3": 2.05
+    },
+    {
+     "id": "616b85ed75c0",
+     "frames": 1200,
+     "ate": 6.43,
+     "sim3": 2.54
+    },
+    {
+     "id": "4fb55ea93a6f",
+     "frames": 1200,
+     "ate": 6.13,
+     "sim3": 4.35
+    },
+    {
+     "id": "9f250c4f6691",
+     "frames": 1200,
+     "ate": 3.62,
+     "sim3": 2.09
+    },
+    {
+     "id": "1411ebe11cf3",
+     "frames": 1200,
+     "ate": 2.54,
+     "sim3": 1.44
+    },
+    {
+     "id": "ea5ede02321a",
+     "frames": 1200,
+     "ate": 5.53,
+     "sim3": 2.19
+    },
+    {
+     "id": "c1ed16575eb1",
+     "frames": 2400,
+     "ate": 2.76,
+     "sim3": 1.45
+    },
+    {
+     "id": "643e06e55697",
+     "frames": 1170,
+     "ate": 2.31,
+     "sim3": 0.973
+    },
+    {
+     "id": "63a6a3a88438",
+     "frames": 1397,
+     "ate": 0.861,
+     "sim3": 0.706
+    },
+    {
+     "id": "d8185ac0c0f5",
+     "frames": 802,
+     "ate": 0.651,
+     "sim3": 0.254
+    },
+    {
+     "id": "972dd79cdbde",
+     "frames": 2332,
+     "ate": 3.14,
+     "sim3": 1.36
+    },
+    {
+     "id": "76459b2ce17c",
+     "frames": 579,
+     "ate": 1.87,
+     "sim3": 0.841
+    },
+    {
+     "id": "f5eff481b5ba",
+     "frames": 968,
+     "ate": 1.86,
+     "sim3": 0.96
+    },
+    {
+     "id": "63e61fd00b55",
+     "frames": 783,
+     "ate": 1.03,
+     "sim3": 0.593
+    },
+    {
+     "id": "a67f06c49ce5",
+     "frames": 1314,
+     "ate": 2.57,
+     "sim3": 1.06
+    },
+    {
+     "id": "f3a210454d22",
+     "frames": 2400,
+     "ate": 3.85,
+     "sim3": 1.43
+    },
+    {
+     "id": "2f96c3fdabb9",
+     "frames": 531,
+     "ate": 0.569,
+     "sim3": 0.503
+    },
+    {
+     "id": "e58c71f3b54d",
+     "frames": 682,
+     "ate": 0.896,
+     "sim3": 0.483
+    },
+    {
+     "id": "5d60522bd2c4",
+     "frames": 590,
+     "ate": 1.28,
+     "sim3": 0.375
+    }
+   ]
+  },
+  {
+   "label": "imu-heading-v045-turn1 (h45t1b)",
+   "build": "bash scripts/build_heading_variant.sh h45t1b P_V0=0.45 P_TURN=1.0 (branch victor/stage3-fresh)",
+   "sha256": "eb3b6165e86b9c82ee574b070a1c9e95336d92b546d2fc443ea1e596bec4441 (truncated on the page)",
+   "ate_mean": 7.69,
+   "sim3_ate_mean": 3.38,
+   "rpe_rad": 0.0197,
+   "ate_median": 7.08,
+   "velocity_rmse": 1.17,
+   "fuel_max": 636,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-06 12:29",
+   "synthetic_mean_first24": 10.34,
+   "real_mean_last13_zero_output": 2.817,
+   "note": "Real episodes were detected as non-synthetic and got zero output, so their ATE is the zero-output error. The synthetic zero-output mean implied by cpp_minimal (5.89 m over 37) is 7.55 m: the heading model is 1.37x zero output on the private synthetic flights (0.74x on our held-out flights). Not on the frontier.",
+   "per_episode": [
+    {
+     "id": "30755ac25f17",
+     "ate": 11.4,
+     "sim3": 1.31
+    },
+    {
+     "id": "500bc1fdb426",
+     "ate": 4.24,
+     "sim3": 2.98
+    },
+    {
+     "id": "92c12d5a6a04",
+     "ate": 8.5,
+     "sim3": 2.76
+    },
+    {
+     "id": "9d8c612ee5ad",
+     "ate": 7.08,
+     "sim3": 2.18
+    },
+    {
+     "id": "d6337f1033b1",
+     "ate": 10.2,
+     "sim3": 2.14
+    },
+    {
+     "id": "9affc13d7522",
+     "ate": 6.67,
+     "sim3": 2.9
+    },
+    {
+     "id": "bffcea9dd795",
+     "ate": 4.07,
+     "sim3": 3.1
+    },
+    {
+     "id": "3cc7fd3d0bae",
+     "ate": 5.97,
+     "sim3": 3.42
+    },
+    {
+     "id": "f794e77752be",
+     "ate": 11.4,
+     "sim3": 2.1
+    },
+    {
+     "id": "7519dd967783",
+     "ate": 9.0,
+     "sim3": 2.33
+    },
+    {
+     "id": "e5cc48d7b6d8",
+     "ate": 9.62,
+     "sim3": 1.74
+    },
+    {
+     "id": "293ef2a9a0d0",
+     "ate": 6.11,
+     "sim3": 3.49
+    },
+    {
+     "id": "5672eb24b81b",
+     "ate": 9.01,
+     "sim3": 4.84
+    },
+    {
+     "id": "f141220807fd",
+     "ate": 12.1,
+     "sim3": 4.43
+    },
+    {
+     "id": "72bef50e78e6",
+     "ate": 10.9,
+     "sim3": 5.59
+    },
+    {
+     "id": "c31ed49113cd",
+     "ate": 22.3,
+     "sim3": 7.5
+    },
+    {
+     "id": "34c68d36d10c",
+     "ate": 11.8,
+     "sim3": 4.31
+    },
+    {
+     "id": "6fd93fa326fd",
+     "ate": 12.6,
+     "sim3": 10.4
+    },
+    {
+     "id": "dc4e9bfa15c8",
+     "ate": 13.1,
+     "sim3": 3.37
+    },
+    {
+     "id": "616b85ed75c0",
+     "ate": 13.0,
+     "sim3": 4.72
+    },
+    {
+     "id": "4fb55ea93a6f",
+     "ate": 7.4,
+     "sim3": 6.01
+    },
+    {
+     "id": "9f250c4f6691",
+     "ate": 10.5,
+     "sim3": 3.5
+    },
+    {
+     "id": "1411ebe11cf3",
+     "ate": 17.3,
+     "sim3": 8.29
+    },
+    {
+     "id": "ea5ede02321a",
+     "ate": 13.8,
+     "sim3": 6.06
+    },
+    {
+     "id": "c1ed16575eb1",
+     "ate": 2.62,
+     "sim3": 1.89
+    },
+    {
+     "id": "643e06e55697",
+     "ate": 3.7,
+     "sim3": 2.99
+    },
+    {
+     "id": "63a6a3a88438",
+     "ate": 3.6,
+     "sim3": 2.29
+    },
+    {
+     "id": "d8185ac0c0f5",
+     "ate": 2.53,
+     "sim3": 1.41
+    },
+    {
+     "id": "972dd79cdbde",
+     "ate": 1.72,
+     "sim3": 1.7
+    },
+    {
+     "id": "76459b2ce17c",
+     "ate": 1.86,
+     "sim3": 1.62
+    },
+    {
+     "id": "f5eff481b5ba",
+     "ate": 5.25,
+     "sim3": 2.29
+    },
+    {
+     "id": "63e61fd00b55",
+     "ate": 1.29,
+     "sim3": 1.19
+    },
+    {
+     "id": "a67f06c49ce5",
+     "ate": 1.9,
+     "sim3": 1.51
+    },
+    {
+     "id": "f3a210454d22",
+     "ate": 4.48,
+     "sim3": 4.1
+    },
+    {
+     "id": "2f96c3fdabb9",
+     "ate": 2.7,
+     "sim3": 1.1
+    },
+    {
+     "id": "e58c71f3b54d",
+     "ate": 1.63,
+     "sim3": 1.32
+    },
+    {
+     "id": "5d60522bd2c4",
+     "ate": 3.34,
+     "sim3": 2.17
+    }
+   ]
+  },
+  {
+   "label": "sc_w120",
+   "build": "k3e9_sc5g3 + P_COV_LAZY=1 P_COV_EVERY=8 P_COV_PHASE=3 P_VP_LATE=2 P_BUDGET=120",
+   "sha256_prefix": "4207698e60a9dda0",
+   "ate_mean": 4.67,
+   "fuel_max": 171800,
+   "eval_set": "37 episodes",
+   "submitted": "2026-12-06 afternoon",
+   "note": "Above the ~4.06 m break-even; k3e9_sc5g3 (3.65 m / 202.3k, 0.159%) stays the final stage 3 score. Server fuel 1.17x local (147k)."
+  }
+ ],
+ "frontier_others": [
+  {
+   "label": "gyro heading + speed prior low fuel cpp",
+   "team": "Bayesically Lost",
+   "ate_mean": 8.79,
+   "fuel_max": 81
+  },
+  {
+   "label": "cpp_minimal",
+   "team": "baseline",
+   "ate_mean": 7.55,
+   "fuel_max": 113
+  },
+  {
+   "label": "python_minimal",
+   "team": "baseline",
+   "ate_mean": 7.55,
+   "fuel_max": 214000
+  },
+  {
+   "label": "Nov20S3Final",
+   "team": "goats of 116",
+   "ate_mean": 1.5,
+   "fuel_max": 419000
+  },
+  {
+   "label": "fast_vins",
+   "team": "Bayesed Bots",
+   "ate_mean": 0.7,
+   "fuel_max": 1700000
+  },
+  {
+   "label": "a6-640-intfull-f30",
+   "team": "Team Robot",
+   "ate_mean": 0.6,
+   "fuel_max": 4100000
+  }
+ ],
+ "rescored_dec6": {
+  "m_d / ekf_sliced_200k": {
+   "ate_mean": 3.9,
+   "fuel_max": 230100
+  }
+ },
+ "remaining_submissions": "0 (stage 3 closed; final score k3e9_sc5g3)"
+}

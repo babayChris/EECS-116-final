@@ -8,8 +8,31 @@ Team modulo's EECS 116/216 Project 3 code: a compute-aware visual-inertial odome
 |---|---|---|---|
 | `submission_stage1` | Mean Sim(3)-aligned ATE | Python `e5_p05_base3` (`solutions/klt_bounded/`), Nov 14 | 0.553 m at 20.1 M peak fuel (20 episodes) |
 | `submission_stage2` | Mean unaligned ATE, private agile episodes | C++ `r4_clamp` and `r5_p0.42` (`native/klt_bounded/`), Nov 22 | 4.13 m at 2.6 M and 6.96 m at 1.3 M |
+| — | Mean unaligned ATE, 24 synthetic + 13 real episodes | C++ EKF `k3e9_sc5g3` (`native/vio_ekf/`), Dec 6 (final score) | 3.65 m at 202.3k peak fuel, 0.159% of the area |
 
-For reference on the stage 2 episodes, the stage 1 Python build scored 3.50 m at 20.1 M. Full server records are in `results/klt-bounded/server_nov14.json` and `results/klt-bounded/nov22_stage2.json`.
+For reference on the stage 2 episodes, the stage 1 Python build scored 3.50 m at 20.1 M. Full server records are in `results/klt-bounded/server_nov14.json`, `results/klt-bounded/nov22_stage2.json` and `results/stage3/server.json`.
+
+## Stage 3: `native/vio_ekf`
+
+A new estimator, `native/vio_ekf`: a compact MSCKF-style visual-inertial EKF in C++ (no OpenCV) with gravity in the state,
+so flights that start in motion need no calibration hover, and patch tracking read straight from the green channel. Its
+design builds on other teams' stage 2 solutions (credited in `results/stage3/README.md`). The final build adds a
+scene-scale state (`P_SCALE_STATE`): a log depth scale that lets the 3 m depth prior grow in large scenes.
+
+Rebuild the final submission (sha256 `901d3ebc70b474c6...`, checked byte-identical):
+
+```bash
+bash scripts/build_ekf_variant.sh k3e9_sc5g3 P_SPLIT=2 P_TRI_ITERS=3 P_CHI2_FAST=4 P_DETECT_STEP=3 P_DETECT_CELLS=1 \
+  P_MARGIN=1 P_LK_ITERS=2 P_FLOATCOV=1 P_HALF=2 P_MAX_FEAT=8 P_DETECT_BELOW=6 P_MAX_UPDATE_FEAT=2 P_PHI_FRAME=1 \
+  P_CLONES=2 P_MIN_OBS=2 P_VPRIOR_SIGMA=3 P_RHO_SIGMA=0.2 P_INIT_BG=0.01 P_GYRO_WALK=1e-4 P_FAST=2 P_DET_CAND=9 \
+  P_DET_REFINE=1 P_MAX_CAND=3 P_MEAN_FRAME=1 P_COV_DEFER=1 P_TPL_KEEP=3 P_TPL_ERR=0.9 P_SCALE_STATE=1 \
+  P_SCALE_SIG0=0.5 P_SCALE_WALK=0.05 P_SCALE_RES=0 P_SCALE_EXC=0.3
+```
+
+Stage 3 server results: `ekf_main` 3.08 m at 1.1 M (original 24 synthetic episodes; its 37-episode score was not recorded); on the final 37
+episodes, `ekf_sliced` 3.9 m at 230k and `k3e9_sc5g3` 3.65 m at 202k (synthetic 4.65 m, real 1.82 m). Negative late bets: an IMU-only heading model
+(`native/imu_heading`, 7.69 m at 636 fuel, worse than zero output) and a lazy-covariance trim (4.67 m at 172k). Details:
+`results/stage3/README.md`.
 
 ## What the estimator does
 

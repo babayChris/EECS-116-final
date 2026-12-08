@@ -1,6 +1,6 @@
 # Agent handoff — EECS 116 Final
 
-Last updated: November 23, 2026 (America/Los_Angeles), after both submissions. Sections below are dated; earlier ones are
+Last updated: December 6, 2026 (America/Los_Angeles, ~1 am), last day of stage 3, branch `victor/stage3` (uncommitted Dec 6 work). Sections below are dated; earlier ones are
 snapshots and some of their "not yet" statements are superseded by later sections.
 
 ## Goal and conversation context
@@ -222,6 +222,110 @@ Sim(3) ATE is only a diagnostic now, so the step length must be in metres. Recor
 - Not merged into `main`: `qr/1115-screening`, `victor/learned-speed` (superseded), and Christopher's unpushed
   attempt (not to be merged, per Christopher).
 
+## Update, November 26, 2026: stage 3 preparation (branch `victor/stage3`, nothing submitted)
+
+Stage 3 (TA announcement): same trajectory distribution as stage 2, FoV U(75, 135) deg per episode, motion blur with
+exposure U(0, 50) ms, 12/24 episodes in rooms, 6 in a large empty warehouse, 6 in a forest (`private_stage3`, 24 hashes in
+upstream `viobench` `bc4de31`; the pin is still `17303aa`). Details, results and the list of ideas taken from the class's
+stage 2 slides: `results/stage3/README.md`.
+
+- New estimator `native/vio_ekf` (C++, no OpenCV): MSCKF-style EKF with gravity in the state (world = IMU frame at
+  frame 0, so in-flight starts need no rest or level assumption), 3 clones, green-channel patch tracking, null-space
+  updates, optional SLAM points. Every option is a `P_*` define in `native/vio_ekf/params.h`;
+  `scripts/build_ekf_variant.sh <name> P_X=v ...` builds `work/ekf/<name>.wasm`; `scripts/build_stage3.sh` builds the
+  candidates. Host loop (no fuel, ~10 s for 10 episodes): `scripts/host_native.py`, sweeps `scripts/ekf_sweep.sh`,
+  traces `scripts/host_debug.py`, per-section host cycles `scripts/host_prof.py`, per-frame sandbox fuel
+  `scripts/fuel_trace.py`, multi-set sandbox evaluation `scripts/eval_sets.py` (no videos).
+- Why: `r4_clamp` has 68-108 deg rotation error on in-flight starts (its gravity comes from a start at rest), which is
+  most of its 4.13 m stage 2 error. The EKF has 2-15 deg on the same flights.
+- Episode generation: `scripts/make_stage3_episodes.sh <out> <seconds> "<scene>|<seed>" ...` (4 flights per job, faster
+  autopilot patch applied only while running, first 5 s cropped, FoV and blur as announced). About 6 frames/min per job
+  with 4 jobs; 16 x 45 s took about 2.7 h and about 1 GB. No warehouse or forest scenes exist in the public catalogs.
+- `host_native.py` episode specs `path@start:duration:scale` crop and scale episodes in memory (scale k = same flight in
+  a k-times larger scene), and `GYRO_CLIP=x` clips the gyro (saturation test).
+- Findings: (1) metric scale from the IMU is weak with 0.15-0.3 s clone windows: even with perfect synthetic features
+  (`scripts/host_synth.py`) the filter needs ~10 s of maneuvering to converge, and the first update linearised at v = 0
+  locks a wrong velocity with high confidence. (2) The inverse-depth prior (3 m) and the zero-mean velocity prior are
+  what make indoor flights work, but they make the filter underestimate motion in larger scenes (2.5x scaled flights).
+  (3) SLAM points help the scaled flights and hurt some indoor ones. (4) A linear VI initialization (Martinelli-style,
+  `P_VI_INIT`) is mathematically right (checked in Python) but too ill-conditioned over 1 s of gentle flight; off.
+  (5) Gyro saturation detection (`P_CLIP_SIGMA`) recovers most of the loss from a clipped gyro; on by default.
+- Fuel: WASM is a stack machine (about 7 instructions per multiply-add even with f64x2), so fuel follows operation
+  counts: about 0.3 M per frame is propagation + tracking, the update adds 0.2-1 M with its rows x state size. 10k fuel
+  is below the cost of any covariance filter here (a 36-state covariance update alone is tens of thousands).
+- Not done (as of this section): server submission, warehouse/forest data, learned components, the fuel goal of 10k.
+
+Results (sandbox, mean unaligned ATE; full table and caveats in `results/stage3/README.md`):
+
+| Build | new stage-3-like (16 x 45 s) | stage-3-like test (4 x 8 s) | agile proxy, in-motion (4 x 7.5 s) | public, cropped in motion (10 x 30 s) | agile proxy x2.5 scale (4) | public (10 x 60 s, hover start) | Peak fuel |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| zero output | 2.24 m | 2.23 m | 1.89 m | 4.55 m | 4.72 m | 4.89 m | |
+| `ekf_main` | 1.31 m | 0.76 m | 0.37 m | 0.73 m | 3.13 m | 1.60 m | 0.95 M |
+| `ekf_lite` | 1.91 m | 0.78 m | 0.42 m | 0.73 m | 3.66 m | 1.77 m | 0.59 M |
+| `ekf_ultra` | 1.56 m | 0.90 m | 0.58 m | 1.05 m | 3.38 m | 1.71 m | 0.44 M |
+| `ekf_c3` | 1.83 m | 1.08 m | 0.31 m | 0.79 m | 3.77 m | 1.57 m | 0.96 M |
+| `ekf_slam8b` | 3.59 m | 1.03 m | 0.27 m | 0.92 m | 1.83 m | 1.69 m | 1.39 M |
+| `r4_clamp` | 6.68 m | 1.15 m | 1.00 m | 5.08 m | 2.15 m | 5.72 m | 2.50 M |
+
+
+## Update, November 26, 2026 (evening): stage 3 server results, low-fuel EKF
+
+Details: `results/stage3/README.md` (sections "Server results", "Low-fuel EKF", "Cheap filter attempt"); raw numbers
+`results/stage3/server.json`.
+
+| Server, private_stage3 (24 episodes) | Mean ATE | Peak fuel | Frontier |
+|---|---:|---:|---|
+| `ekf_main` | 3.08 m | 1.1 M | no |
+| `ekf_ultra` | 4.0 m | 460k | no |
+| `m_d` (= `scripts/build_stage3.sh ekf_sliced`, byte-identical) | 4.76 m | 230k | yes |
+
+- Frontier that day: Bayesically Lost 8.79 m / 81, `cpp_minimal` 7.55 m / 113 (zero output of the set is about 7.55 m),
+  goats of 116 1.5 m / 419k, Bayesed Bots 0.7 m / 1.7 M, Team Robot 0.6 m / 4.1 M. Area is in natural-log coordinates on
+  both axes (`viobench/tools/server/evaluations.py` `dominated_area`), so the valuable region is 113-419k fuel where
+  nothing beats 7.55 m; improving `ekf_main` toward goats' accuracy is worth little by comparison.
+- `ekf_sliced`: `ekf_ultra` with 2 clones plus new `vio_ekf` options `P_FAST`, `P_COV_DEFER`, `P_MEAN_FRAME`,
+  `P_DET_CAND`/`P_DET_REFINE`, `P_MAX_CAND` (all default off; `ekf_main` results reproduce exactly). Local peak 0.20 M
+  (server about 1.1x local). Fuel now: about 70k fixed plus 12-15k per tracked feature per frame.
+- `native/vio_lite`: a 12-state no-clone filter, parked (not robust; see the stage 3 README). Helper scripts:
+  `scripts/lite_sweep.sh` (host sweeps of any native source via `SRC=`), `scripts/fuel_frames.py` (per-frame fuel
+  summary), `scripts/zero_ate.py`, `scripts/build_lite_variant.sh`, `scripts/host_lite_debug.py`, `scripts/host_lite_truth.py`.
+- Submissions so far are made by the user; 1 per day was left after the first stage 3 uploads.
+
+
+## Update, December 6, 2026 (~1 am): last day of stage 3
+
+Details: `results/stage3/README.md` (sections "Dec 5-6" and "Dec 6"); raw numbers `results/stage3/server.json`.
+
+- **Evaluation set changed:** the TA added 13 real-world episodes (now 37 = 24 synthetic + 13 real; real camera FoV at
+  the low end of the synthetic range). Everything was re-scored (`m_d` 4.76 -> 3.9 m / 230k).
+- Dec 5 submissions (all trims of `ekf_sliced`): `y4` 4.18 m / 201k, `k3e9` 4.33 m / 195k, `y8` 4.36 m / 180k.
+- **3 submissions remain in total; stage 3 (final stage) closes Dec 6, 23:59.** The user submits; recommend only.
+- New `vio_ekf` options (default off, defaults reproduce): `P_TPL_KEEP`/`P_TPL_ERR` (persistent templates),
+  `P_COV_LAZY`/`P_COV_EVERY`/`P_COV_PHASE` (covariance pass every N frames, exact clone/prior/correction handling),
+  `P_BUDGET` + `P_VP_LATE` (per-frame fuel budget from work counts), `P_EVENTS` + `scripts/fuel_events.py` (per-frame
+  unit costs). Built locally, not submitted: `w120`/`w120l2` at 140-144k local peak, accuracy similar to `k3e9` on
+  synthetic sets, worse on the x3-scale stand-in.
+- Strategy: accuracy at low fuel now dominates the area (a 150k / 3.0 m point would add about 0.4). Synthetic large
+  scenes look like about 75% of the error. Rotor drag is absent in the synthetic IMU (`scripts/drag_check.py`); the
+  recommended next step is a long-window (2-5 s) inertial scale fit beside the filter (Campos et al. ICRA 2020 /
+  ORB-SLAM3), feeding the velocity prior's mean. Not started; check offline in Python first.
+- Build bases used tonight are in `work/y4_base.txt`, `work/k3e9_base.txt`, `work/L4_base.txt` (local, ignored by git)
+  and written out in the stage 3 README.
+
+## Update, December 6, 2026 (early morning): server result, fresh-start branch `victor/stage3-fresh`
+
+- `k3e9_sc5g3` ("k3e9-scalestate-g0.3", scene-scale EKF state) scored **3.65 m / 202.3k** on the 37 episodes (server
+  "Best solution", claimed area 0.159%); first 24 (synthetic) 4.65 m, last 13 (real) 1.82 m. Committed on
+  `victor/stage3` (31c84fb). **2 submissions left** (stage closes Dec 6, 23:59 PT); the user submits.
+- The user asked for a fresh approach. New on `victor/stage3-fresh`: `native/imu_heading`, an IMU-only "heading x
+  speed" estimator at 778 fuel/frame (sandbox). Rationale, numbers, negatives and the server estimate are in
+  `results/stage3/README.md`, section "Dec 6 (early morning)". Recommended next submission: `work/heading/h45t1b.wasm`
+  (`bash scripts/build_heading_variant.sh h45t1b P_V0=0.45 P_TURN=1.0`, sha256 eb3b6165e86b9c82..., 636 fuel/frame local;
+  `h45t1s` 73be6fd6ee822064... is the same model at 691): it beats our current area if it lands below about 5.4 m.
+  Hedges: `h45t1b_all` (c5e79cf16d7bcd53..., moves on every config) and `h45t1b_strict` (756bef7f01e2d143..., both
+  synthetic signals required). Decision guide for the last upload: README "Next steps". User's caution: benchmark-specific tricks lost accuracy on harder
+  private sets in stage 1; it was judged only against zero output on our own agile flights, so treat it as a bet.
+
 ## Not completed or not known
 
 - The stage 2 private episodes and their generator are not available; all tuning used the gentler public flights.
@@ -292,3 +396,24 @@ The prior discussion used a targeted literature scan, not a systematic review. T
 - [Robust and Efficient Visual-Inertial Initialization (2025)](https://arxiv.org/abs/2410.19473): a lead for gravity, velocity, scale, and bias initialization.
 - [Dual-Agent Adaptive and Cost-Aware VIO](https://arxiv.org/abs/2511.21083): scheduling motivation, but reducing visual-call frequency is different from minimizing VIOBench's peak-frame fuel.
 - [LBDU-VIO (2026 preprint)](https://arxiv.org/abs/2609.39125): exploratory bias-dynamics lead; the earlier discussion inspected only its abstract, so detailed methodological claims are not established.
+
+## Update, December 6, 2026 (afternoon): heading build negative, 1 submission left
+
+- `h45t1b` scored 7.69 m / 636 fuel on the server: worse than zero output (`cpp_minimal` 5.89 m / 113), off the
+  frontier. On the 24 synthetic episodes it was 1.37x zero output (0.74x on our own held-out flights): our flight
+  generator does not represent the private flights for this purpose. The idea is dropped. `k3e9_sc5g3` (3.65 m / 202k,
+  0.159%) remains the score.
+- Last-upload candidate: `work/ekf/sc_w120.wasm` (k3e9_sc5g3 + lazy covariance + budget 120; 147k local, about 164k
+  server expected; break-even about 4.06 m; host screens suggest 3.9-4.05 m). Details: `results/stage3/README.md`,
+  section "Dec 6 (afternoon)". Accuracy options on the scale state are all within noise of the current build.
+
+## Update, December 7, 2026: stage 3 closed, merged into `main`
+
+- Last upload `sc_w120` scored 4.67 m / 171.8k (server fuel 1.17x local), above break-even. **Final stage 3 score:
+  `k3e9_sc5g3`, 3.65 m / 202.3k, 0.159% of the area.** No submissions remain; the project's server stages are over.
+- `victor/stage3` and `victor/stage3-fresh` were merged into `main` and pushed to the team and class repositories.
+  The final build's full parameter list (previously only in the ignored `work/k3e9sc_base.txt`) is now in `README.md`;
+  rebuilding it at the merge commit gives the submitted sha256 `901d3ebc70b4...` byte-identical.
+- Presentation: the team's stage 3 Google Slides deck (9 slides, credits to other teams' stage 2 ideas on slides 3, 4
+  and 8). Correction: our own flight generation dates from stage 2 (the agile proxy), not from other teams' slides; the
+  attribution table in `results/stage3/README.md` was fixed accordingly.
